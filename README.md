@@ -112,6 +112,10 @@ not guaranteed.
 Disable overlapping appearance plugins or CSS Loader themes that style the
 same surfaces if you encounter visual conflicts.
 
+**DeckyHub users:** Releases from 0.5.20 onward include the repository identity
+required for verified updates. If an existing copy from 0.5.19 or earlier
+cannot be identified by DeckyHub, install the newer release ZIP manually once.
+
 Frosted Fluorite is distributed directly, not through a Decky Store listing.
 To update, install the newer release ZIP; the plugin is designed to retain
 saved preferences. To restore Steam's own styling, turn off **Enable theme**
