@@ -649,7 +649,7 @@ export class ThemeEngine {
       roles[key] = { mapped: resolved.length, legacy: fallback.length, present };
     }
     return {
-      version: "0.5.19",
+      version: "0.5.20",
       capturedAt: new Date().toISOString(),
       stamp: steamStamp(),
       documents: this.documents.size,

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.20 — 2026-12-20 (DeckyHub compatibility)
+
+- Add the canonical GitHub repository identity to the packaged manifest so DeckyHub can verify installations and updates.
+- Keep the 0.5.19 theme, TrailerHero and HLTB compatibility, settings, and defaults unchanged; synchronize version labels and diagnostics.
+- Verify the repository identity and version during packaging. Support an explicit release-marked main-branch commit in the automated release workflow, retaining tag-based releases.
+
 ## 0.5.19 — 2026-12-20 (TrailerHero compatibility)
 
 - Fix the captured Clean game details conflict: TrailerHero used the native logo image parent as its only usable artwork candidate. The theme shrank that parent to 450×169 and moved it near the bottom, so upstream rejected it and never attempted playback.

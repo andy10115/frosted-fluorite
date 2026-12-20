@@ -17,6 +17,9 @@ def main() -> None:
     assert manifest["name"] == "Frosted Fluorite"
     assert manifest["api_version"] == 1
     assert not manifest["flags"], "The plugin must not require root."
+    assert package["repository"] == "https://github.com/andy10115/frosted-fluorite", "DeckyHub requires the canonical repository identity."
+    lock = json.loads((ROOT / "package-lock.json").read_text())
+    assert package["version"] == lock["version"] == lock["packages"][""]["version"], "Package versions must match."
     assert (ROOT / "dist/index.js").stat().st_size > 0
     assert any((ROOT / "dist/assets").glob("*.svg")), "Bundled branding is missing."
     OUTPUT.mkdir(exist_ok=True)

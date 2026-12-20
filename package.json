@@ -1,6 +1,6 @@
 {
   "name": "frosted-fluorite",
-  "version": "0.5.19",
+  "version": "0.5.20",
   "description": "A Bazzite-inspired, self-contained Decky theme for Gaming Mode",
   "scripts": {
     "build": "rollup -c",
@@ -14,6 +14,7 @@
   "keywords": [],
   "author": "Frosted Fluorite contributors",
   "license": "MIT",
+  "repository": "https://github.com/andy10115/frosted-fluorite",
   "type": "module",
   "dependencies": {
     "@decky/api": "1.2.0",

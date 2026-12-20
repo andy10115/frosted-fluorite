@@ -11,7 +11,7 @@ Your Steam library, native navigation and familiar controls remain in place.
 
 ![Frosted Fluorite Home showing Sea of Stars artwork, Steam's native Big Art carousel and violet accents](docs/media/home.webp)
 
-**Version 0.5.19**
+**Version 0.5.20**
 
 ## Gaming Mode showcase
 
@@ -102,7 +102,7 @@ plugin and does not require CSS Loader, another theme plugin or root
 permissions. Compatibility with other Gaming Mode systems is welcome but
 not guaranteed.
 
-1. Download the packaged `frosted-fluorite-0.5.19.zip` from the project's **Releases** tab.
+1. Download the packaged `frosted-fluorite-0.5.20.zip` from the project's **Releases** tab.
    Do not use GitHub's automatically generated source-code ZIP.
 2. Open Decky settings in Gaming Mode and enable Developer Mode.
 3. In Decky's developer settings, use the ZIP installation option and select
@@ -218,8 +218,9 @@ python3 scripts/package.py
 
 The installer ZIP and SHA-256 checksum are written to `release/`. They exclude
 the showcase media and development dependencies. GitHub Actions builds and tests
-pushes to `main`, pull requests, and version tags; pushing a `v*` tag publishes
-the installer and checksum as a release.
+pushes to `main`, pull requests, and version tags; pushing a `v*` tag or
+explicitly marking a version-bump commit on `main` with `[release]` publishes
+the installer and checksum as a release after successful checks.
 
 See [release instructions](docs/RELEASING.md) for publication and
 [the changelog](CHANGELOG.md) for the history of layout, visual and performance

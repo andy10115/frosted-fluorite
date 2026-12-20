@@ -1,38 +1,42 @@
 # Releasing Frosted Fluorite
 
-The repository is prepared for an initial GitHub publication.
-The repository owner and remote URL are intentionally not configured.
+Frosted Fluorite is published at
+[andy10115/frosted-fluorite](https://github.com/andy10115/frosted-fluorite).
 
-## Initial publication
+## Preparing a release
 
-1. Extract the source/repository ZIP. The `frosted-fluorite/` directory
-   contains the repository root, including hidden files and the workflow.
-2. Create a Git repository from this directory and publish it to the
-   intended GitHub account (GitHub Desktop or any preferred Git client).
-   Make sure the default branch is `main`.
-3. Allow the Build and release Actions workflow to finish successfully.
-4. Create and push the tag `v0.5.19`. The workflow publishes this as a normal release
-   and attaches the Decky ZIP and checksum.
-5. Check the resulting GitHub release. The workflow uses the prepared
-   [0.5.19 release notes](releases/v0.5.19.md) for its description. Verify README
-   screenshots and the video link. GitHub may show the MP4 as a file link
-   rather than an inline player; a GitHub-hosted video attachment can be
-   added later if desired.
+1. Update the package and lockfile version, Preferences version label and
+   compatibility/diagnostic report versions together.
+2. Update the changelog and add a release note at
+   `docs/releases/v<version>.md`.
+3. Run the full build, both test suites, and packaging script.
+4. Verify the ZIP has the correct plugin name and version, the canonical
+   repository field, and its SHA-256 checksum.
 
-If publishing a release manually, attach the packaged Decky ZIP and its
-SHA-256 checksum, **not** the editable repository ZIP. The existing
-workflow also creates these artifacts for you. Do not commit `node_modules/`,
-`dist/`, or `release/`; they are ignored by Git.
+## Publishing
 
-## Future releases
+Choose one method:
 
-Keep the package and lockfile version, Preferences version label and
-compatibility report version in sync. Run the build and both test suites,
-update the changelog, and tag the corresponding commit. Keep the release
-zip structure unchanged so Decky recognizes the already-installed plugin.
+- Push the corresponding version tag (for example, `v0.5.20`).
+- Push the version-bump commit directly to `main` with the explicit
+  `[release]` marker in its commit message. After the build and tests succeed,
+  Actions creates the version tag and release at that exact commit. This
+  avoids a separate manual tagging step; existing tags are never reused
+  by this route.
+
+Ordinary pushes to `main` and pull requests build and test only. The release
+workflow attaches the Decky ZIP and SHA-256 checksum and uses the prepared
+release notes if present.
+
+Keep the ZIP structure unchanged so Decky recognizes the installed plugin.
+If publishing manually, attach the packaged Decky ZIP and checksum, not the
+automatically generated GitHub source archive. Do not commit `node_modules/`,
+`dist/`, or `release/`.
+
+## Showcase media
 
 The documentation media are not distributed in the Decky installer.
-The current walkthrough is the maintainer-provided recording, converted to
-a 1080p H.264/AAC MP4 under 20 MB for GitHub.
-The screenshots are resized WebP copies of the supplied captures. Review screenshots and the video for any
+The screenshots are resized WebP copies of the supplied captures. The
+walkthrough is a 1080p H.264/AAC MP4, with an embedded GitHub video attachment
+and a repository MP4 fallback. Review screenshots and recordings for
 personal account or device information before public release.
