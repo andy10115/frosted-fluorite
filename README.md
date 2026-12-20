@@ -11,7 +11,13 @@ Your Steam library, native navigation and familiar controls remain in place.
 
 ![Frosted Fluorite Home showing Sea of Stars artwork, Steam's native Big Art carousel and violet accents](docs/media/home.webp)
 
-**Version 0.5.19** · [Watch the Gaming Mode showcase (1:46, MP4)](docs/media/demo.mp4)
+**Version 0.5.19**
+
+## Gaming Mode showcase
+
+https://github.com/user-attachments/assets/5146dcab-d5b7-4c8f-bde4-057fbf5dae2b
+
+[Download the full walkthrough (1:46, MP4)](docs/media/demo.mp4)
 
 ## Features
 
@@ -84,8 +90,8 @@ Teal and a custom six-digit hex color are also available.
 
 All screenshots and the showcase video are real Gaming Mode captures supplied
 by the maintainer for 0.5.19. Game artwork, badges, playtime estimates and
-other content may come from Steam or other installed plugins. The walkthrough
-is a linked MP4; GitHub may display it as a file rather than an inline player.
+other content may come from Steam or other installed plugins. The original
+walkthrough is also available as a downloadable MP4 above.
 
 ## Installation
 
