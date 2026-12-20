@@ -17,7 +17,7 @@ Your Steam library, native navigation and familiar controls remain in place.
 
 https://github.com/user-attachments/assets/5146dcab-d5b7-4c8f-bde4-057fbf5dae2b
 
-[Download the full walkthrough (1:46, MP4)](docs/media/demo.mp4)
+[Watch on YouTube](https://www.youtube.com/watch?v=sAtDDhMdcDM) · [Download the full walkthrough (1:46, MP4)](docs/media/demo.mp4)
 
 ## Features
 
