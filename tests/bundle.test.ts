@@ -354,8 +354,8 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
       await new Promise((resolve) => realSetTimeout(resolve, 150));
     });
     const clickSetting = (label: string) => {
-      const button = [...qam.window.document.querySelectorAll<HTMLButtonElement>("#settings button")]
-        .find((candidate) => candidate.textContent === label);
+      const buttons = qam.window.document.querySelectorAll<HTMLButtonElement>("#settings button");
+      const button = [...buttons].find((candidate) => candidate.textContent === label);
       button!.click();
     };
     const enableToggle = () =>
