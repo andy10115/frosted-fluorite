@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.21 — Performance and lifecycle
+
+- Preserve native frost, animations, layouts, compatibility styling, and saved defaults.
+- Cache rejected inline palette sheets by rule identity, with periodic revalidation for in-place edits.
+- Coalesce continuous settings controls after 150 ms while keeping toggles and native restoration immediate; new documents use the last applied appearance until a slider settles.
+- Refresh on route, browser-view, and stylesheet changes. Check for missing or changed windows and stylesheet identities every 2.5 seconds without rebuilding the theme when healthy; retain a 30-second full fallback.
+- Add bounded health-check timings/counters and a session-only previous full-refresh diagnostic mode for safe comparison. TrailerHero captures retain the previous sampling cadence.
+
 ## 0.5.20 — 2026-12-20 (DeckyHub compatibility)
 
 - Add the canonical GitHub repository identity to the packaged manifest so DeckyHub can verify installations and updates.
