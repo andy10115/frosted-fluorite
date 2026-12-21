@@ -177,3 +177,43 @@ test("unrecognized inline sheet is retried when it gains a native signature with
   assert.equal(after.style.getPropertyValue("color"), before);
   dom.window.close();
 });
+
+test("unrecognized inline sheet is not serialized again until its rules change", () => {
+  let reads = 0;
+  const makeRule = () => ({
+    get cssText() {
+      reads++;
+      return ".plain{color:red}";
+    },
+  });
+  const rules = [makeRule(), makeRule()];
+  const sheet = { href: null, ownerNode: { id: "" }, cssRules: rules };
+  const doc = { styleSheets: [sheet] } as unknown as Document;
+  const own = {} as HTMLStyleElement;
+  const palette = new NativePalette();
+  palette.sync(doc, DEFAULTS, own);
+  palette.sync(doc, DEFAULTS, own);
+  assert.equal(reads, 2);
+  rules.push(makeRule());
+  palette.sync(doc, DEFAULTS, own);
+  assert.equal(reads, 5);
+});
+
+test("rejected rule identities are periodically revalidated for in-place edits", () => {
+  const dom = new JSDOM('<style>.ordinary {color:#1a9fff}</style><style id="own"></style>');
+  const doc = dom.window.document;
+  const own = doc.querySelector<HTMLStyleElement>("#own")!;
+  const rule = doc.styleSheets[0]!.cssRules[0] as CSSStyleRule;
+  const before = rule.style.getPropertyValue("color");
+  let now = 0;
+  const palette = new NativePalette(() => now);
+  assert.equal(palette.sync(doc, DEFAULTS, own), 0);
+  rule.selectorText = ".abcdefghijk-";
+  assert.equal(palette.sync(doc, DEFAULTS, own), 0);
+  now = 60_000;
+  assert.equal(palette.sync(doc, DEFAULTS, own), 1);
+  assert.notEqual(rule.style.getPropertyValue("color"), before);
+  palette.restore(doc);
+  assert.equal(rule.style.getPropertyValue("color"), before);
+  dom.window.close();
+});

@@ -12,6 +12,8 @@ type State = {
   signature: string;
   generation: number;
   sheets: WeakSet<CSSStyleSheet>;
+  /** Inline sheets without a native signature, with the rules last inspected. */
+  rejected: WeakMap<CSSStyleSheet, { rules: CSSRule[]; checkedAt: number }>;
   edits: Map<CSSStyleSheet, Edit[]>;
   releasedSheets: number;
   attached: CSSStyleSheet[];
@@ -21,6 +23,7 @@ type State = {
   processedSheets: number;
   restoredWrites: number;
 };
+const REJECTED_RECHECK_MS = 60_000;
 const COLOR = /#[a-f\d]{8}\b|#[a-f\d]{6}\b|#[a-f\d]{4}\b|#[a-f\d]{3}\b|rgba?\([^)]*\)/gi;
 const PROPERTY =
   /^(?:--[\w-]+|background(?:-color|-image)?|color|(?:border(?:-\w+)?|outline)(?:-color)?|box-shadow|text-shadow|fill|stroke|caret-color)$/;
@@ -109,6 +112,8 @@ export class NativePalette {
   private backgroundColors = new Map<string, string>();
   private otherColors = new Map<string, string>();
 
+  constructor(private readonly now: () => number = Date.now) {}
+
   private recolor(value: string, background: boolean, settings: Settings): string {
     const cache = background ? this.backgroundColors : this.otherColors;
     const previous = cache.get(value);
@@ -133,6 +138,7 @@ export class NativePalette {
         signature,
         generation: ++this.generation,
         sheets: new WeakSet(),
+        rejected: new WeakMap(),
         edits: new Map(),
         releasedSheets: 0,
         attached: [],
@@ -165,6 +171,7 @@ export class NativePalette {
           state.releasedSheets++;
         }
         state.sheets.delete(sheet);
+        state.rejected.delete(sheet);
       }
       state.attached = sheets;
     }
@@ -179,6 +186,7 @@ export class NativePalette {
     }
     const recolor = (value: string, background: boolean): string =>
       this.recolor(value, background, settings);
+    const now = this.now();
     for (const sheet of sheets) {
       if (state.sheets.has(sheet) || sheet.ownerNode === own || sheet === ownSheet) continue;
       const owner = sheet.ownerNode as HTMLElement | undefined;
@@ -204,15 +212,31 @@ export class NativePalette {
       } catch {
         continue;
       }
-      if (
-        !href &&
-        !Array.from(rules).some((rule) =>
+      if (!href) {
+        // Serializing cssText is costly. Comparing rule identity is not, so
+        // inspect an unrecognized sheet again only after its rules change.
+        const previous = state.rejected.get(sheet);
+        if (
+          previous &&
+          now - previous.checkedAt < REJECTED_RECHECK_MS &&
+          previous.rules.length === rules.length &&
+          previous.rules.every((rule, i) => rule === rules[i])
+        )
+          continue;
+        // A rule may be edited in place (including inside a grouping rule).
+        // Revalidate even identical rule objects periodically.
+        const current = Array.from(rules);
+        const native = current.some((rule) =>
           /(?:\.[A-Za-z0-9_-]{10,}-(?:[:\s.{#\[]|$)|\.gpfocus|\.GamepadMode)/.test(
             rule.cssText.slice(0, 240),
           ),
-        )
-      )
-        continue;
+        );
+        if (!native) {
+          state.rejected.set(sheet, { rules: current, checkedAt: now });
+          continue;
+        }
+        state.rejected.delete(sheet);
+      }
       state.sheets.add(sheet);
       state.processedSheets++;
       const edits: Edit[] = [];
