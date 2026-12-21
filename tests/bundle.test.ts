@@ -45,6 +45,17 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
     Object.defineProperty(globalThis, key, { value, writable: true, configurable: true });
   }
   const realSetTimeout = globalThis.setTimeout;
+  const realSetInterval = globalThis.setInterval;
+  const realDateNow = Date.now;
+  let clockOffset = 0;
+  let tick: () => void = () => assert.fail("health timer not started");
+  Date.now = () => realDateNow() + clockOffset;
+  // Exercise the health timer deterministically instead of waiting 30s.
+  set("setInterval", (callback: () => void, delay: number) => {
+    assert.equal(delay, 2500);
+    tick = callback;
+    return realSetInterval(callback, 1_000_000);
+  });
   // Exercise the automatic fallback without a real twelve-second wait.
   set("setTimeout", (callback: (...args: unknown[]) => void, delay: number, ...args: unknown[]) =>
     realSetTimeout(callback, delay === 12000 ? 80 : delay, ...args),
@@ -565,6 +576,71 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
     assert.equal(diagnostics.diagnosticMode, "normal");
     assert.ok(diagnostics.lifecycle.counts["css-write"] > 0);
     assert.ok(diagnostics.lifecycle.counts["palette-write"] > 0);
+    const saveReport = async () => {
+      await act(async () => {
+        reset("Save compatibility report").click();
+        await Promise.resolve();
+      });
+      return diagnostics.runtime;
+    };
+    await new Promise((resolve) => realSetTimeout(resolve, 25));
+    const idle = await saveReport();
+    tick();
+    tick();
+    tick();
+    const afterIdle = await saveReport();
+    assert.equal(afterIdle.healthChecks, idle.healthChecks + 3);
+    assert.equal(afterIdle.enabledRefreshes, idle.enabledRefreshes);
+    assert.equal(afterIdle.phases.roleResolution.calls, idle.phases.roleResolution.calls);
+    assert.equal(afterIdle.phases.paletteSync.calls, idle.phases.paletteSync.calls);
+
+    // A missed popup event still triggers a full refresh on the old cadence.
+    const keyboard = new JSDOM('<title>SP Keyboard_uid2</title>', {
+      url: "https://steamloopback.host/",
+    });
+    const popups = (steamWindow.g_PopupManager as { m_mapPopups: Map<string, unknown> }).m_mapPopups;
+    try {
+      popups.set("SP Keyboard_uid2", { m_popup: keyboard.window });
+      tick();
+      assert.ok(keyboard.window.document.getElementById("frosted-fluorite-styles"));
+      popups.delete("SP Keyboard_uid2");
+      tick();
+      assert.equal(keyboard.window.document.getElementById("frosted-fluorite-styles"), null);
+    } finally {
+      popups.delete("SP Keyboard_uid2");
+      keyboard.window.close();
+    }
+
+    // New stylesheet and lost-owned-style events recover without the timer.
+    const extra = dom.window.document.createElement("style");
+    extra.textContent = ".abcdefghijk- {color:#1a9fff}";
+    dom.window.document.head.append(extra);
+    const extraRule = extra.sheet!.cssRules[0] as CSSStyleRule;
+    const originalExtraColor = extraRule.style.getPropertyValue("color");
+    await new Promise((resolve) => realSetTimeout(resolve, 25));
+    assert.notEqual(extraRule.style.getPropertyValue("color"), originalExtraColor);
+    const ownedStyle = dom.window.document.getElementById("frosted-fluorite-styles")!;
+    ownedStyle.remove();
+    await new Promise((resolve) => realSetTimeout(resolve, 25));
+    assert.equal(dom.window.document.getElementById("frosted-fluorite-styles"), ownedStyle);
+    extra.remove();
+    await new Promise((resolve) => realSetTimeout(resolve, 25));
+    assert.equal(extraRule.style.getPropertyValue("color"), originalExtraColor);
+
+    // Route events drive validation even with the safety net inactive.
+    const beforeRoute = await saveReport();
+    navigate("/library/search");
+    await new Promise((resolve) => realSetTimeout(resolve, 25));
+    assert.ok((await saveReport()).enabledRefreshes > beforeRoute.enabledRefreshes);
+    navigate("/library/home");
+    await new Promise((resolve) => realSetTimeout(resolve, 25));
+    const beforeFallback = await saveReport();
+    clockOffset += 31_000;
+    tick();
+    const afterFallback = await saveReport();
+    assert.equal(afterFallback.fallbackRefreshes, beforeFallback.fallbackRefreshes + 1);
+    assert.equal(afterFallback.enabledRefreshes, beforeFallback.enabledRefreshes + 1);
+
     const settingsSnapshot = JSON.stringify(persisted);
     const mode = qam.window.document.querySelector<HTMLSelectElement>(
       "select[aria-label='Diagnostic mode']",
@@ -590,7 +666,14 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
     await chooseMode("no-global-watchers");
     assert.ok(diagnostics.targets.every((target: any) => !target.powerWatcher));
     assert.ok(diagnostics.targets.some((target: any) => target.paletteEdits > 0));
+    await chooseMode("fast-keepalive");
+    const fast = diagnostics.runtime.enabledRefreshes;
+    tick();
+    assert.equal((await saveReport()).enabledRefreshes, fast + 1);
     await chooseMode("no-keepalive");
+    const paused = diagnostics.runtime.enabledRefreshes;
+    tick();
+    assert.equal((await saveReport()).enabledRefreshes, paused);
     const initialCss = dom.window.document.getElementById("frosted-fluorite-styles")!.textContent;
     await chooseMode("legacy-frost");
     const legacyCss = dom.window.document.getElementById("frosted-fluorite-styles")!.textContent;
@@ -641,6 +724,7 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
         plugin!.onDismount();
       });
     }
+    Date.now = realDateNow;
     dom.window.close();
     shared.window.close();
     qam.window.close();

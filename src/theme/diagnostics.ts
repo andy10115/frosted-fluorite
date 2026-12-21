@@ -5,6 +5,7 @@ export type DiagnosticMode =
   | "legacy-frost"
   | "no-palette"
   | "no-keepalive"
+  | "fast-keepalive"
   | "no-global-watchers"
   | "no-backdrops"
   | "visible-scrims"

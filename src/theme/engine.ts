@@ -25,10 +25,11 @@ import {
   isLiveDocument,
   mainGamepadDocument,
   observeBrowserViews,
-  observeMainRoute,
+  MainRouteObserver,
   RouteBranding,
   DetailRouteScope,
   type WindowKind,
+  type WindowTargets,
 } from "./windows";
 import { NativePalette } from "./palette";
 import { diagnosticCss, LifecycleTrace, type DiagnosticMode } from "./diagnostics";
@@ -37,13 +38,15 @@ import { TrailerCapture } from "./trailerDiagnostic";
 
 const ROOT_ATTRIBUTE = "data-frosted-fluorite";
 const TOAST_ATTRIBUTE = "data-ff-toast-host";
-const REFRESH_MS = 2500;
+const HEALTH_CHECK_MS = 2500;
+const FULL_FALLBACK_MS = 30_000;
 const SETTINGS_DEBOUNCE_MS = 150;
 const RECENT_REFRESH_LIMIT = 32;
 const PHASES = [
   "classScan",
   "roleResolution",
   "windowDiscovery",
+  "healthCheck",
   "cssBuild",
   "cloudScan",
   "paletteSync",
@@ -59,7 +62,10 @@ const emptyPhases = () =>
 const round = (value: number) => Math.round(value * 100) / 100;
 
 interface ManagedDocument {
-  unlistenTrace?: () => void;
+  routeObserver?: MainRouteObserver;
+  sheets: CSSStyleSheet[];
+  observedHead?: HTMLHeadElement;
+  headObserver?: MutationObserver;
   styleWrites: number;
   styleReattachments: number;
   homeKey?: string;
@@ -104,6 +110,9 @@ export interface CompatibilityReport {
   liveClassModules: number;
   runtime: {
     enabledRefreshes: number;
+    healthChecks: number;
+    healthCheckRefreshes: number;
+    fallbackRefreshes: number;
     lastRefreshMs: number;
     maxRefreshMs: number;
     meanRefreshMs: number;
@@ -169,7 +178,7 @@ export class ThemeEngine {
   private lastScan = 0;
   private removeViewObserver: (() => void) | undefined;
   private viewDocuments = new Map<Document, WindowKind>();
-  private viewRefresh: ReturnType<typeof setTimeout> | undefined;
+  private scheduledRefresh: ReturnType<typeof setTimeout> | undefined;
   private lastViewScan = 0;
 
   private captureView = (doc: Document, kind: WindowKind): void => {
@@ -177,17 +186,20 @@ export class ThemeEngine {
     this.viewDocuments.set(doc, kind);
     // GetRenderElement may be called during a native React render.
     // Schedule styling outside that render, and coalesce repeated calls.
-    if (this.viewRefresh === undefined) {
-      this.viewRefresh = setTimeout(() => {
-        this.viewRefresh = undefined;
-        this.refresh();
-      }, 0);
-    }
+    this.scheduleRefresh();
   };
 
+  private scheduleRefresh(): void {
+    if (this.scheduledRefresh !== undefined || !this.appliedSettings.enabled) return;
+    this.scheduledRefresh = setTimeout(() => {
+      this.scheduledRefresh = undefined;
+      this.refresh();
+    }, 0);
+  }
+
   private stopViewObserver(): void {
-    clearTimeout(this.viewRefresh);
-    this.viewRefresh = undefined;
+    clearTimeout(this.scheduledRefresh);
+    this.scheduledRefresh = undefined;
     try {
       this.removeViewObserver?.();
     } catch {
@@ -224,6 +236,10 @@ export class ThemeEngine {
   private appliedSettings = store.get();
   private logo = "";
   private refreshCount = 0;
+  private lastFullRefresh = 0;
+  private healthChecks = 0;
+  private healthCheckRefreshes = 0;
+  private fallbackRefreshes = 0;
   private lastRefreshMs = 0;
   private totalRefreshMs = 0;
   private maxRefreshMs = 0;
@@ -273,13 +289,56 @@ export class ThemeEngine {
       else apply();
     });
     this.refresh();
-    this.interval = setInterval(() => {
-      if (this.diagnosticMode !== "no-keepalive") this.refresh();
-    }, REFRESH_MS);
+    this.interval = setInterval(() => this.healthCheck(), HEALTH_CHECK_MS);
+  }
+
+  private healthCheck(): void {
+    if (!this.appliedSettings.enabled || this.diagnosticMode === "no-keepalive") return;
+    // Retain the old full-refresh cadence as a session-only A/B control and
+    // while TrailerHero diagnostics are actively sampling.
+    if (this.diagnosticMode === "fast-keepalive" || this.trailerCapture.isActive()) {
+      this.refresh();
+      return;
+    }
+    if (Date.now() - this.lastFullRefresh >= FULL_FALLBACK_MS) {
+      this.fallbackRefreshes++;
+      this.refresh();
+      return;
+    }
+    this.healthChecks++;
+    const changed = this.measure("healthCheck", () => {
+      const documents = this.collectWindows();
+      if (documents.size !== this.documents.size) return true;
+      for (const [doc, kind] of documents) {
+        const state = this.documents.get(doc);
+        if (!state || state.kind !== kind) return true;
+        try {
+          state.routeObserver?.sync(doc);
+          if (
+            !state.style.isConnected ||
+            doc.documentElement.getAttribute(ROOT_ATTRIBUTE) !== "" ||
+            doc.documentElement.getAttribute("data-ff-window") !== kind ||
+            state.observedHead !== (doc.head || undefined) ||
+            state.sheets.length !== doc.styleSheets.length ||
+            state.sheets.some((sheet, i) => sheet !== doc.styleSheets[i])
+          )
+            return true;
+        } catch {
+          return true;
+        }
+      }
+      return false;
+    });
+    if (changed) {
+      this.healthCheckRefreshes++;
+      this.refresh();
+    }
   }
 
   private refresh(): void {
-    // Constant-size diagnostics; no additional timers, observers, or logging.
+    clearTimeout(this.scheduledRefresh);
+    this.scheduledRefresh = undefined;
+    // Constant-size diagnostics; no continuous logging or frame polling.
     if (!this.appliedSettings.enabled) {
       this.refreshTheme();
       return;
@@ -287,6 +346,7 @@ export class ThemeEngine {
     const started = performance.now();
     try {
       this.refreshTheme();
+      this.lastFullRefresh = Date.now();
       if (this.trailerCapture.isActive()) {
         for (const [doc, state] of this.documents) {
           if (state.kind === "main") {
@@ -311,6 +371,22 @@ export class ThemeEngine {
     }
   }
 
+  private collectWindows(): WindowTargets {
+    const documents = this.measure("windowDiscovery", discoverWindows);
+    for (const [doc, kind] of this.viewDocuments) {
+      if (!isLiveDocument(doc)) this.viewDocuments.delete(doc);
+      else documents.set(doc, kind);
+    }
+    for (const [doc, target] of this.renderDocuments) {
+      if (!isLiveDocument(doc)) this.renderDocuments.delete(doc);
+      else if (!documents.has(doc)) documents.set(doc, target.kind);
+    }
+    // Only for older clients where a verified native root exists in the current window.
+    if (!documents.size && findRole(window.document, this.roles, "root").length)
+      documents.set(window.document, "main");
+    return documents;
+  }
+
   private refreshTheme(): void {
     const settings = this.appliedSettings;
     if (!settings.enabled) {
@@ -333,18 +409,7 @@ export class ThemeEngine {
       this.lastViewScan = Date.now();
       this.removeViewObserver = observeBrowserViews(steamStamp(), this.captureView);
     }
-    const documents = this.measure("windowDiscovery", discoverWindows);
-    for (const [doc, kind] of this.viewDocuments) {
-      if (!isLiveDocument(doc)) this.viewDocuments.delete(doc);
-      else documents.set(doc, kind);
-    }
-    for (const [doc, target] of this.renderDocuments) {
-      if (!isLiveDocument(doc)) this.renderDocuments.delete(doc);
-      else if (!documents.has(doc)) documents.set(doc, target.kind);
-    }
-    // Only for older clients where a verified native root exists in the current window.
-    if (!documents.size && findRole(window.document, this.roles, "root").length)
-      documents.set(window.document, "main");
+    const documents = this.collectWindows();
     for (const [doc, state] of this.documents) {
       if (!documents.has(doc)) this.detach(doc, state);
     }
@@ -374,6 +439,7 @@ export class ThemeEngine {
           (doc.head ?? doc.documentElement).append(element);
           state = {
             style: element,
+            sheets: [],
             styleWrites: 0,
             styleReattachments: 0,
             observer: undefined,
@@ -401,9 +467,18 @@ export class ThemeEngine {
           state.styleWrites++;
           this.trace.mark("css-write", kind);
         }
-        if (kind === "main" && !state.unlistenTrace) {
-          this.trace.observe(doc);
-          state.unlistenTrace = observeMainRoute(doc, (path) => this.trace.route(path));
+        if (kind === "main") {
+          if (!state.routeObserver) {
+            this.trace.observe(doc);
+            state.routeObserver = new MainRouteObserver((path, changed) => {
+              this.trace.route(path);
+              if (changed) this.scheduleRefresh();
+            });
+          }
+          state.routeObserver.sync(doc);
+        } else if (state.routeObserver) {
+          state.routeObserver.dispose();
+          state.routeObserver = undefined;
         }
         state.kind = kind;
         state.branding.sync(doc, kind === "main" && settings.branding);
@@ -538,6 +613,8 @@ export class ThemeEngine {
           if (writes) this.trace.mark("palette-write", kind, writes, performance.now() - started);
           if (restored) this.trace.mark("palette-restore", kind, restored);
         }
+        state.sheets = Array.from(doc.styleSheets);
+        this.observeStylesheets(doc, state);
         // The current client hosts toasts inside the native UI/browser view.
         // Never move Steam windows themselves. Only reposition verified hosts.
         if (
@@ -555,6 +632,45 @@ export class ThemeEngine {
         if (state) this.detach(doc, state);
       }
     }
+  }
+
+  // Head-only observer: no document-wide class/attribute monitoring and no
+  // reacting to our own stylesheet writes. CSSOM-only changes and styles
+  // outside the head still have the bounded fallback/identity check.
+  private observeStylesheets(doc: Document, state: ManagedDocument): void {
+    const head = doc.head || undefined;
+    if (state.observedHead === head) return;
+    state.headObserver?.disconnect();
+    state.headObserver = undefined;
+    state.observedHead = head;
+    const Observer = doc.defaultView?.MutationObserver;
+    if (!head || !Observer) return;
+    const isSheet = (node: Node) =>
+      node !== state.style &&
+      node.nodeType === 1 &&
+      (node as Element).matches("style,link");
+    state.headObserver = new Observer((records) => {
+      if (this.documents.get(doc) !== state) return;
+      if (
+        !state.style.isConnected ||
+        records.some(
+          (record) =>
+            isSheet(record.target) ||
+            (record.type === "characterData" &&
+              !!record.target.parentElement &&
+              isSheet(record.target.parentElement)) ||
+            [...record.addedNodes, ...record.removedNodes].some(isSheet),
+        )
+      )
+        this.scheduleRefresh();
+    });
+    state.headObserver.observe(head, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["href", "rel", "disabled", "media"],
+    });
   }
 
   private observeToasts(doc: Document, state: ManagedDocument): void {
@@ -627,7 +743,8 @@ export class ThemeEngine {
     // A destroyed native window can throw during teardown. Still release all
     // other observers, timers, patches and CSS ownership.
     for (const cleanup of [
-      () => state.unlistenTrace?.(),
+      () => state.routeObserver?.dispose(),
+      () => state.headObserver?.disconnect(),
       () => this.stopToasts(state),
       () => state.branding.dispose(),
       () => state.stopHome?.(),
@@ -677,6 +794,9 @@ export class ThemeEngine {
       lifecycle: this.trace.report(),
       runtime: {
         enabledRefreshes: this.refreshCount,
+        healthChecks: this.healthChecks,
+        healthCheckRefreshes: this.healthCheckRefreshes,
+        fallbackRefreshes: this.fallbackRefreshes,
         lastRefreshMs: round(this.lastRefreshMs),
         maxRefreshMs: round(this.maxRefreshMs),
         meanRefreshMs: round(this.totalRefreshMs / (this.refreshCount || 1)),
@@ -757,6 +877,7 @@ export class ThemeEngine {
     this.liveModules = [];
     this.lastScan = 0;
     this.refreshCount = this.lastRefreshMs = this.totalRefreshMs = this.maxRefreshMs = 0;
+    this.lastFullRefresh = this.healthChecks = this.healthCheckRefreshes = this.fallbackRefreshes = 0;
     this.recentRefreshes = [];
     this.startedAt = 0;
     this.attachedDocuments = this.detachedDocuments = 0;

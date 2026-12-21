@@ -259,6 +259,7 @@ function Advanced() {
               ["content-frost", "Content frost (no backdrop filters)"],
               ["no-palette", "Skip native palette"],
               ["no-keepalive", "Pause periodic refresh"],
+              ["fast-keepalive", "Previous full refresh (every 2.5s)"],
               ["no-global-watchers", "Pause power/toast watchers"],
               ["no-backdrops", "Disable backdrop filters"],
               ["clean-css-only", "Clean details CSS only (skip layout/Cloud runtime)"],
