@@ -40,6 +40,7 @@ const ROOT_ATTRIBUTE = "data-frosted-fluorite";
 const TOAST_ATTRIBUTE = "data-ff-toast-host";
 const HEALTH_CHECK_MS = 2500;
 const FULL_FALLBACK_MS = 30_000;
+const STYLESHEET_COALESCE_MS = 150;
 const SETTINGS_DEBOUNCE_MS = 150;
 const RECENT_REFRESH_LIMIT = 32;
 const PHASES = [
@@ -179,6 +180,7 @@ export class ThemeEngine {
   private removeViewObserver: (() => void) | undefined;
   private viewDocuments = new Map<Document, WindowKind>();
   private scheduledRefresh: ReturnType<typeof setTimeout> | undefined;
+  private scheduledDelay = 0;
   private lastViewScan = 0;
 
   private captureView = (doc: Document, kind: WindowKind): void => {
@@ -189,12 +191,17 @@ export class ThemeEngine {
     this.scheduleRefresh();
   };
 
-  private scheduleRefresh(): void {
-    if (this.scheduledRefresh !== undefined || !this.appliedSettings.enabled) return;
+  private scheduleRefresh(delay = 0): void {
+    if (!this.appliedSettings.enabled) return;
+    if (this.scheduledRefresh !== undefined) {
+      if (delay >= this.scheduledDelay) return;
+      clearTimeout(this.scheduledRefresh);
+    }
+    this.scheduledDelay = delay;
     this.scheduledRefresh = setTimeout(() => {
       this.scheduledRefresh = undefined;
       this.refresh();
-    }, 0);
+    }, delay);
   }
 
   private stopViewObserver(): void {
@@ -300,7 +307,8 @@ export class ThemeEngine {
       this.refresh();
       return;
     }
-    if (Date.now() - this.lastFullRefresh >= FULL_FALLBACK_MS) {
+    const elapsed = Date.now() - this.lastFullRefresh;
+    if (elapsed < 0 || elapsed >= FULL_FALLBACK_MS) {
       this.fallbackRefreshes++;
       this.refresh();
       return;
@@ -648,11 +656,15 @@ export class ThemeEngine {
     const isSheet = (node: Node) =>
       node !== state.style &&
       node.nodeType === 1 &&
-      (node as Element).matches("style,link");
+      (node as Element).matches("style,link") &&
+      !/(?:decky|plugin|theme|frosted)/i.test((node as Element).id);
     state.headObserver = new Observer((records) => {
       if (this.documents.get(doc) !== state) return;
+      if (!state.style.isConnected) {
+        this.scheduleRefresh();
+        return;
+      }
       if (
-        !state.style.isConnected ||
         records.some(
           (record) =>
             isSheet(record.target) ||
@@ -662,7 +674,7 @@ export class ThemeEngine {
             [...record.addedNodes, ...record.removedNodes].some(isSheet),
         )
       )
-        this.scheduleRefresh();
+        this.scheduleRefresh(STYLESHEET_COALESCE_MS);
     });
     state.headObserver.observe(head, {
       childList: true,
@@ -877,7 +889,8 @@ export class ThemeEngine {
     this.liveModules = [];
     this.lastScan = 0;
     this.refreshCount = this.lastRefreshMs = this.totalRefreshMs = this.maxRefreshMs = 0;
-    this.lastFullRefresh = this.healthChecks = this.healthCheckRefreshes = this.fallbackRefreshes = 0;
+    this.lastFullRefresh = 0;
+    this.healthChecks = this.healthCheckRefreshes = this.fallbackRefreshes = 0;
     this.recentRefreshes = [];
     this.startedAt = 0;
     this.attachedDocuments = this.detachedDocuments = 0;

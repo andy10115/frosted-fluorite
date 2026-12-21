@@ -353,10 +353,13 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
       settingsRoot.render(plugin!.content);
       await new Promise((resolve) => realSetTimeout(resolve, 150));
     });
-    const clickSetting = (label: string) =>
-      [...qam.window.document.querySelectorAll<HTMLButtonElement>("#settings button")]
-        .find((button) => button.textContent === label)!
-        .click();
+    const clickSetting = (label: string) => {
+      const button = [...qam.window.document.querySelectorAll<HTMLButtonElement>("#settings button")]
+        .find((candidate) => candidate.textContent === label);
+      button!.click();
+    };
+    const enableToggle = () =>
+      qam.window.document.querySelector<HTMLInputElement>("#settings input[type=checkbox]")!;
     const initialColor = nativeRule.style.getPropertyValue("background-color");
     await act(async () => {
       clickSetting("Glass and colors");
@@ -385,7 +388,7 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
       clickSetting("Back to Frosted Fluorite");
     });
     await act(async () => {
-      qam.window.document.querySelector<HTMLInputElement>("#settings input[type=checkbox]")!.click();
+      enableToggle().click();
     });
     assert.equal(dom.window.document.getElementById("frosted-fluorite-styles"), null);
     await act(async () => {
@@ -393,7 +396,7 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
     });
     assert.equal(dom.window.document.getElementById("frosted-fluorite-styles"), null);
     await act(async () => {
-      qam.window.document.querySelector<HTMLInputElement>("#settings input[type=checkbox]")!.click();
+      enableToggle().click();
     });
     assert.equal(nativeRule.style.getPropertyValue("background-color"), initialColor);
     // Reopen the browser view as before disabling the theme.
@@ -598,7 +601,8 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
     const keyboard = new JSDOM('<title>SP Keyboard_uid2</title>', {
       url: "https://steamloopback.host/",
     });
-    const popups = (steamWindow.g_PopupManager as { m_mapPopups: Map<string, unknown> }).m_mapPopups;
+    const popupManager = steamWindow.g_PopupManager as { m_mapPopups: Map<string, unknown> };
+    const popups = popupManager.m_mapPopups;
     try {
       popups.set("SP Keyboard_uid2", { m_popup: keyboard.window });
       tick();
@@ -617,14 +621,14 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
     dom.window.document.head.append(extra);
     const extraRule = extra.sheet!.cssRules[0] as CSSStyleRule;
     const originalExtraColor = extraRule.style.getPropertyValue("color");
-    await new Promise((resolve) => realSetTimeout(resolve, 25));
+    await new Promise((resolve) => realSetTimeout(resolve, 200));
     assert.notEqual(extraRule.style.getPropertyValue("color"), originalExtraColor);
     const ownedStyle = dom.window.document.getElementById("frosted-fluorite-styles")!;
     ownedStyle.remove();
     await new Promise((resolve) => realSetTimeout(resolve, 25));
     assert.equal(dom.window.document.getElementById("frosted-fluorite-styles"), ownedStyle);
     extra.remove();
-    await new Promise((resolve) => realSetTimeout(resolve, 25));
+    await new Promise((resolve) => realSetTimeout(resolve, 200));
     assert.equal(extraRule.style.getPropertyValue("color"), originalExtraColor);
 
     // Route events drive validation even with the safety net inactive.
