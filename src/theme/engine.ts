@@ -38,6 +38,7 @@ import { TrailerCapture } from "./trailerDiagnostic";
 const ROOT_ATTRIBUTE = "data-frosted-fluorite";
 const TOAST_ATTRIBUTE = "data-ff-toast-host";
 const REFRESH_MS = 2500;
+const SETTINGS_DEBOUNCE_MS = 150;
 const RECENT_REFRESH_LIMIT = 32;
 const PHASES = [
   "classScan",
@@ -219,6 +220,8 @@ export class ThemeEngine {
   }
   private interval: ReturnType<typeof setInterval> | undefined;
   private unsubscribe: (() => void) | undefined;
+  private settingsRefresh: ReturnType<typeof setTimeout> | undefined;
+  private appliedSettings = store.get();
   private logo = "";
   private refreshCount = 0;
   private lastRefreshMs = 0;
@@ -248,12 +251,26 @@ export class ThemeEngine {
     if (this.interval !== undefined) return;
     this.startedAt = performance.now();
     let previousSettings = store.get();
+    this.appliedSettings = previousSettings;
     this.unsubscribe = store.subscribe(() => {
       // Saving status and persistence acknowledgements do not change the theme.
       const nextSettings = store.get();
       if (nextSettings === previousSettings) return;
+      const toggled = nextSettings.enabled !== previousSettings.enabled;
       previousSettings = nextSettings;
-      this.refresh();
+      clearTimeout(this.settingsRefresh);
+      this.settingsRefresh = undefined;
+      const apply = () => {
+        this.settingsRefresh = undefined;
+        this.appliedSettings = nextSettings;
+        this.refresh();
+      };
+      // Only continuous controls defer application. Normal toggles, choices,
+      // loading, and disabling restore/apply immediately. Lifecycle refreshes
+      // can still style new documents using the last applied snapshot.
+      if (store.shouldDeferTheme() && !toggled)
+        this.settingsRefresh = setTimeout(apply, SETTINGS_DEBOUNCE_MS);
+      else apply();
     });
     this.refresh();
     this.interval = setInterval(() => {
@@ -263,7 +280,7 @@ export class ThemeEngine {
 
   private refresh(): void {
     // Constant-size diagnostics; no additional timers, observers, or logging.
-    if (!store.get().enabled) {
+    if (!this.appliedSettings.enabled) {
       this.refreshTheme();
       return;
     }
@@ -276,7 +293,7 @@ export class ThemeEngine {
             this.trailerCapture.sample(
               doc,
               this.roles,
-              store.get().cleanDetails,
+              this.appliedSettings.cleanDetails,
               this.diagnosticMode,
             );
             break;
@@ -295,7 +312,7 @@ export class ThemeEngine {
   }
 
   private refreshTheme(): void {
-    const settings = store.get();
+    const settings = this.appliedSettings;
     if (!settings.enabled) {
       this.stopViewObserver();
       this.cleanupDocuments();
@@ -689,9 +706,9 @@ export class ThemeEngine {
         ) as CompatibilityReport["runtime"]["phases"],
       },
       appearance: {
-        animationMs: store.get().animation,
-        blurPx: store.get().blur,
-        reducedEffects: store.get().reducedEffects,
+        animationMs: this.appliedSettings.animation,
+        blurPx: this.appliedSettings.blur,
+        reducedEffects: this.appliedSettings.reducedEffects,
       },
       targets: [...this.documents].map(([doc, state]) => ({
         kind: state.kind,
@@ -729,6 +746,8 @@ export class ThemeEngine {
   dispose(): void {
     clearInterval(this.interval);
     this.interval = undefined;
+    clearTimeout(this.settingsRefresh);
+    this.settingsRefresh = undefined;
     this.unsubscribe?.();
     this.unsubscribe = undefined;
     this.cssCache.clear();

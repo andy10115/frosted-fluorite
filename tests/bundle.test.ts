@@ -137,6 +137,7 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
     );
   });
   const nativeRender = nativeMemo.type;
+  const sliderChanges = new Map<string, (value: number) => void>();
   set("DFL", {
     Focusable: focusable,
     DialogButton: (props: { className?: string; children: React.ReactNode; onClick: () => void }) =>
@@ -201,6 +202,10 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
           React.createElement("option", { key: opt.data, value: opt.data }, opt.label),
         ),
       ),
+    SliderField: (props: { label: string; value: number; onChange: (value: number) => void }) => {
+      sliderChanges.set(props.label, props.onChange);
+      return React.createElement("div", null, props.value);
+    },
     ToggleField: (props: { label: string; checked: boolean; onChange: (value: boolean) => void }) =>
       React.createElement(
         "label",
@@ -337,6 +342,52 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
       settingsRoot.render(plugin!.content);
       await new Promise((resolve) => realSetTimeout(resolve, 150));
     });
+    const clickSetting = (label: string) =>
+      [...qam.window.document.querySelectorAll<HTMLButtonElement>("#settings button")]
+        .find((button) => button.textContent === label)!
+        .click();
+    const initialColor = nativeRule.style.getPropertyValue("background-color");
+    await act(async () => {
+      clickSetting("Glass and colors");
+    });
+    await act(async () => {
+      sliderChanges.get("Color tint")!(35);
+      sliderChanges.get("Color tint")!(10);
+    });
+    assert.equal(nativeRule.style.getPropertyValue("background-color"), initialColor);
+    // Leaving the preferences page triggers a document registration refresh.
+    // It must not apply the pending slider value before its debounce settles.
+    await act(async () => {
+      clickSetting("Back to Frosted Fluorite");
+    });
+    assert.equal(nativeRule.style.getPropertyValue("background-color"), initialColor);
+    await act(async () => {
+      await new Promise((resolve) => realSetTimeout(resolve, 200));
+    });
+    assert.notEqual(nativeRule.style.getPropertyValue("background-color"), initialColor);
+    // Disable while a slider change is pending; no late timer may reapply CSS.
+    await act(async () => {
+      clickSetting("Glass and colors");
+    });
+    await act(async () => {
+      sliderChanges.get("Color tint")!(65);
+      clickSetting("Back to Frosted Fluorite");
+    });
+    await act(async () => {
+      qam.window.document.querySelector<HTMLInputElement>("#settings input[type=checkbox]")!.click();
+    });
+    assert.equal(dom.window.document.getElementById("frosted-fluorite-styles"), null);
+    await act(async () => {
+      await new Promise((resolve) => realSetTimeout(resolve, 200));
+    });
+    assert.equal(dom.window.document.getElementById("frosted-fluorite-styles"), null);
+    await act(async () => {
+      qam.window.document.querySelector<HTMLInputElement>("#settings input[type=checkbox]")!.click();
+    });
+    assert.equal(nativeRule.style.getPropertyValue("background-color"), initialColor);
+    // Reopen the browser view as before disabling the theme.
+    new BrowserView().GetRenderElement();
+    await new Promise((resolve) => realSetTimeout(resolve, 20));
     assert.equal(nativeMemo.type, nativeRender);
     assert.equal(removed, false);
     await act(async () => {

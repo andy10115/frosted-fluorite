@@ -96,7 +96,7 @@ function Slider<K extends keyof Settings>({
         showValue
         valueSuffix={suffix}
         resetValue={Number(DEFAULTS[name])}
-        onChange={(next) => store.update({ [name]: next } as Partial<Settings>)}
+        onChange={(next) => store.update({ [name]: next } as Partial<Settings>, true)}
       />
     </PanelSectionRow>
   );
