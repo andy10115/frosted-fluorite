@@ -11,7 +11,7 @@ Your Steam library, native navigation and familiar controls remain in place.
 
 ![Frosted Fluorite Home showing Sea of Stars artwork, Steam's native Big Art carousel and violet accents](docs/media/home.webp)
 
-**Version 0.5.20**
+**Version 0.5.20** · **[Available on DeckyHub](https://deckyhub.com/)**
 
 ## Gaming Mode showcase
 
@@ -102,24 +102,44 @@ plugin and does not require CSS Loader, another theme plugin or root
 permissions. Compatibility with other Gaming Mode systems is welcome but
 not guaranteed.
 
-1. Download the packaged `frosted-fluorite-0.5.20.zip` from the project's **Releases** tab.
+### Install with DeckyHub (recommended)
+
+Frosted Fluorite is now available in [DeckyHub](https://deckyhub.com/) under
+**Customization**.
+
+1. Open DeckyHub in Gaming Mode.
+2. In the **Discover** tab, search for **Frosted Fluorite**.
+3. Select **Install** and confirm the Decky installation prompt.
+4. Open **Frosted Fluorite** in Decky. The curated theme is enabled by default.
+
+DeckyHub can also notify you of new releases and install updates directly.
+
+### Manual installation
+
+1. Download the packaged `frosted-fluorite-0.5.20.zip` from the project's
+   [Releases](https://github.com/andy10115/frosted-fluorite/releases/latest) page.
    Do not use GitHub's automatically generated source-code ZIP.
 2. Open Decky settings in Gaming Mode and enable Developer Mode.
 3. In Decky's developer settings, use the ZIP installation option and select
    the downloaded plugin archive.
-4. Open **Frosted Fluorite** in Decky. The curated theme is enabled by default.
+4. Open **Frosted Fluorite** in Decky.
+
+### Updating and uninstalling
+
+Releases from 0.5.20 onward include the repository identity required for
+DeckyHub's verified updates. If an existing copy from 0.5.19 or earlier
+cannot be identified by DeckyHub, install the newer release ZIP manually once.
+
+You can update through DeckyHub or install a newer release ZIP; the plugin is
+designed to retain saved preferences. To restore Steam's own styling, turn off
+**Enable theme** or uninstall Frosted Fluorite using Decky.
 
 Disable overlapping appearance plugins or CSS Loader themes that style the
 same surfaces if you encounter visual conflicts.
 
-**DeckyHub users:** Releases from 0.5.20 onward include the repository identity
-required for verified updates. If an existing copy from 0.5.19 or earlier
-cannot be identified by DeckyHub, install the newer release ZIP manually once.
-
-Frosted Fluorite is distributed directly, not through a Decky Store listing.
-To update, install the newer release ZIP; the plugin is designed to retain
-saved preferences. To restore Steam's own styling, turn off **Enable theme**
-or uninstall Frosted Fluorite using Decky.
+DeckyHub is an independent community registry, distinct from the official
+Decky Store. Frosted Fluorite is currently distributed through DeckyHub and
+GitHub releases.
 
 > The screenshots, video and development documentation live in this source
 > repository. They are intentionally excluded from the installation ZIP.
