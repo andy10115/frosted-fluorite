@@ -180,7 +180,7 @@ function gameLogoCss(settings: Settings, hero: string, selectors: RoleSelectors)
   const anchor = anchorFor(hero);
   const image = imageFor(anchor);
   const box = logoBounds(settings.gameLogoSize, 30, 55, 20);
-  const placement = `inset:auto auto calc(var(--ff-dock-overlap) + max(12px,2vh)) clamp(16px,3vw,64px)!important;width:${box.width}!important;height:min(${box.height},36%)!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;`;
+  const placement = `inset:auto auto calc(var(--ff-dock-overlap) + max(12px,2vh) + var(--ff-hltb-clearance,0px)) clamp(16px,3vw,64px)!important;width:${box.width}!important;height:min(${box.height},calc((100% - var(--ff-hltb-clearance,0px)) * .36))!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;`;
   let css = "";
   if (!settings.showGameLogo) {
     css += rule(image, "visibility:hidden!important;");
@@ -316,7 +316,7 @@ export function detailAndLaunchCss(
       );
       css += scoped(
         "detailLogoRegion",
-        "height:calc(100% - var(--ff-dock-overlap) * 1.4) !important;",
+        "height:calc(100% - var(--ff-dock-overlap) * 1.4 - var(--ff-hltb-clearance,0px)) !important;",
         clean,
       );
       css += scoped("detailTitle", "filter:drop-shadow(0 5px 16px rgba(0,0,0,.55));", clean);
@@ -330,16 +330,27 @@ export function detailAndLaunchCss(
         "margin-inline:clamp(16px,3vw,64px) !important; width:auto !important; padding:clamp(10px,1.5vw,24px) !important;",
         clean,
       );
-      // HLTB for Deck mounts its default horizontal bar as a sibling between
-      // Header and Overview. Keep the original in-flow wrapper measurable,
-      // but offset only its visible row by the same overlap as the dock.
-      // The plugin's absolute Clean layouts and Store box remain untouched.
+      // HLTB Default loads asynchronously. Its row belongs immediately above
+      // the dock, but must not change the hero canvas or the dock's position.
+      // Keep the native wrapper/row and make the row an overlay; measure only
+      // its independent height to clear the native logo. Clean/Store unchanged.
       const hltbBar = ".hltb-info:not(.hltb-info-clean,.hltb-info-clean-default)";
       const hltbRoot = `${clean} > ${header} ~ #hltb-for-deck:has(~ ${overview}):has(> ${hltbBar})`;
-      css += rule(hltbRoot, "position:relative!important;z-index:2;padding-bottom:6px;");
+      css += rule(
+        `${clean}:has(> ${header} ~ #hltb-for-deck > ${hltbBar}):has(> #hltb-for-deck ~ ${overview})`,
+        "--ff-hltb-clearance:var(--ff-detail-hltb-height,0px);",
+      );
+      css += rule(
+        `${clean}:has(> ${header} ~ #hltb-for-deck > .hltb-info-absolute):has(> #hltb-for-deck ~ ${overview})`,
+        "--ff-hltb-clearance:var(--ff-detail-hltb-height,0px);",
+      );
+      css += rule(
+        hltbRoot,
+        "position:relative!important;z-index:2;height:0!important;min-height:0!important;max-height:0!important;padding-block:0!important;margin-block:0!important;overflow:visible!important;",
+      );
       css += rule(
         `${hltbRoot} > ${hltbBar}`,
-        "position:relative!important;top:calc(-1 * var(--ff-dock-overlap))!important;margin-inline:clamp(16px,3vw,64px)!important;box-sizing:border-box;border-radius:var(--ff-radius);background:var(--ff-glass)!important;border-color:var(--ff-border);color:var(--ff-text);",
+        "position:absolute!important;top:auto!important;bottom:calc(var(--ff-dock-overlap) + 6px)!important;inset-inline:clamp(16px,3vw,64px)!important;width:auto!important;margin:0!important;box-sizing:border-box;border-radius:var(--ff-radius);background:var(--ff-glass)!important;border-color:var(--ff-border);color:var(--ff-text);",
       );
       css += rule(`${hltbRoot} > ${hltbBar} > ul`, "flex-wrap:wrap;row-gap:6px;");
       // Anchor the decorative cue to the actual dock, not the overview's

@@ -416,17 +416,61 @@ export function observeBrowserViews(
   }
 }
 
-// Native history subscription for lifecycle diagnostics. The caller immediately
-// categorizes paths; no raw locations are stored in compatibility reports.
-export function observeMainRoute(doc: Document, callback: (path: unknown) => void): () => void {
-  try {
-    const main = mainGamepadInstance();
-    if (main?.BrowserWindow?.document !== doc) return () => {};
-    const history = main.m_history;
-    const release = history?.listen?.((location) => callback(location?.pathname));
-    callback(history?.location?.pathname ?? main.LocationPathName ?? main.m_locationPathname);
-    return typeof release === "function" ? release : () => {};
-  } catch {
-    return () => {};
+/** Follow authoritative route events and cheaply recover a replaced or late
+ * history wrapper. Raw paths are held only for equality, never reported. */
+export class MainRouteObserver {
+  private doc?: Document;
+  private history?: RouteHistory;
+  private listen?: RouteHistory["listen"];
+  private release?: () => void;
+  private path: unknown;
+  private initialized = false;
+
+  constructor(private readonly callback: (path: unknown, changed: boolean) => void) {}
+
+  private notify(path: unknown): void {
+    if (this.initialized && this.path === path) return;
+    const changed = this.initialized;
+    this.path = path;
+    this.initialized = true;
+    this.callback(path, changed);
+  }
+
+  sync(doc: Document): void {
+    try {
+      const main = mainGamepadInstance();
+      if (main?.BrowserWindow?.document !== doc) return;
+      const history = main.m_history;
+      if (this.doc !== doc || this.history !== history || this.listen !== history?.listen) {
+        this.unlisten();
+        this.doc = doc;
+        this.history = history;
+        this.listen = history?.listen;
+        this.release = history?.listen?.((location) => {
+          if (this.doc === doc && this.history === history) this.notify(location?.pathname);
+        });
+      }
+      this.notify(history?.location?.pathname ?? main.LocationPathName ?? main.m_locationPathname);
+    } catch {
+      // A changing native window is retried by the bounded health check.
+    }
+  }
+
+  private unlisten(): void {
+    try {
+      this.release?.();
+    } catch {
+      /* Native history was destroyed. */
+    }
+    this.release = undefined;
+  }
+
+  dispose(): void {
+    this.unlisten();
+    this.doc = undefined;
+    this.history = undefined;
+    this.listen = undefined;
+    this.path = undefined;
+    this.initialized = false;
   }
 }

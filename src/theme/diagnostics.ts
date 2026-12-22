@@ -5,12 +5,14 @@ export type DiagnosticMode =
   | "legacy-frost"
   | "no-palette"
   | "no-keepalive"
+  | "fast-keepalive"
   | "no-global-watchers"
   | "no-backdrops"
   | "visible-scrims"
   | "overlay-only"
   | "content-frost"
-  | "clean-css-only";
+  | "clean-css-only"
+  | "static-css";
 
 // A zero-radius filter is still a backdrop-filter. For this explicit test
 // mode only, replace our own filter declarations with the CSS keyword none.
@@ -47,6 +49,10 @@ type TraceEntry = {
   renderMs?: number;
   afterStyleLayoutStartMs?: number;
   forcedStyleLayoutMs?: number;
+  scriptCount?: number;
+  scriptMs?: number;
+  scriptPauseMs?: number;
+  topScripts?: string[];
 };
 const LIMIT = 160;
 const round = (n: number) => Math.round(n * 10) / 10;
@@ -61,6 +67,95 @@ export function routeCategory(path: unknown): string {
   return "other";
 }
 
+type ScriptTiming = {
+  duration?: number;
+  forcedStyleAndLayoutDuration?: number;
+  pauseDuration?: number;
+  sourceURL?: string;
+  sourceFunctionName?: string;
+  sourceCharPosition?: number;
+  invokerType?: string;
+  windowAttribution?: string;
+};
+
+const finiteDuration = (n: unknown) =>
+  typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : 0;
+
+/** Optional, bounded attribution for an explicitly requested capture.
+ * Never export URLs, function names, invokers, or raw script text. A URL
+ * category is a hint, not proof of ownership; opaque sources stay opaque.
+ */
+export class ScriptAttribution {
+  private seed = (Math.random() * 0xffffffff) >>> 0;
+  private labels = new Map<number, number>();
+
+  private label(script: ScriptTiming): string {
+    const url = typeof script.sourceURL === "string" ? script.sourceURL.slice(0, 2048) : "";
+    const lower = url.toLowerCase();
+    const category = !url
+      ? "unattributed"
+      : /frosted(?:%20|%2520|[-_ ])fluorite/.test(lower)
+        ? "frosted-fluorite"
+        : /^(blob|data):/.test(lower)
+          ? "opaque"
+          : /\/plugins\//.test(lower)
+            ? "plugin-path"
+            : /decky/.test(lower)
+              ? "decky-path"
+              : /steamloopback\.host|\/steamui\/|steamstatic\.com/.test(lower)
+                ? "steam-ui-path"
+                : "other";
+    if (!url) return category;
+    const name =
+      typeof script.sourceFunctionName === "string" ? script.sourceFunctionName.slice(0, 128) : "";
+    const position = finiteDuration(script.sourceCharPosition);
+    let hash = this.seed;
+    for (const ch of url + ":" + position + ":" + name)
+      hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619);
+    let id = this.labels.get(hash);
+    if (id === undefined && this.labels.size < 256) {
+      id = this.labels.size + 1;
+      this.labels.set(hash, id);
+    }
+    return id === undefined ? category : category + "#" + id;
+  }
+
+  summarize(scripts: readonly ScriptTiming[]) {
+    const duration = (script: ScriptTiming) => finiteDuration(script.duration);
+    const kind = (script: ScriptTiming) =>
+      [
+        "user-callback",
+        "event-listener",
+        "resolve-promise",
+        "reject-promise",
+        "classic-script",
+        "module-script",
+      ].includes(script.invokerType ?? "")
+        ? script.invokerType
+        : "unknown";
+    const window = (script: ScriptTiming) =>
+      ["self", "descendant", "ancestor", "same-page", "other"].includes(
+        script.windowAttribution ?? "",
+      )
+        ? script.windowAttribution
+        : "unknown";
+    const top = [...scripts].sort((a, b) => duration(b) - duration(a)).slice(0, 4);
+    return {
+      scriptCount: scripts.length,
+      scriptMs: round(scripts.reduce((total, script) => total + duration(script), 0)),
+      scriptPauseMs: round(
+        scripts.reduce((total, script) => total + finiteDuration(script.pauseDuration), 0),
+      ),
+      // Compact human-readable rows keep the full capture below the backend's
+      // size cap. The anonymous # label is comparable within this capture only.
+      topScripts: top.map(
+        (script) =>
+          `${this.label(script)} | ${kind(script)} | ${window(script)} | ${round(duration(script))}ms | forced ${round(finiteDuration(script.forcedStyleAndLayoutDuration))}ms | pause ${round(finiteDuration(script.pauseDuration))}ms`,
+      ),
+    };
+  }
+}
+
 export class LifecycleTrace {
   private history: TraceEntry[] = [];
   private slowFrames: TraceEntry[] = [];
@@ -70,6 +165,11 @@ export class LifecycleTrace {
   private frameAPI: string = "unavailable";
   private started = Date.now();
   private lastRoute = "";
+  private attribution?: ScriptAttribution;
+
+  constructor(attributed = false) {
+    if (attributed) this.attribution = new ScriptAttribution();
+  }
 
   mark(event: TraceKind, scope?: string, count?: number, duration?: number): void {
     this.push({
@@ -116,7 +216,7 @@ export class LifecycleTrace {
           const frame = entry as PerformanceEntry & {
             renderStart?: number;
             styleAndLayoutStart?: number;
-            scripts?: Array<{ forcedStyleAndLayoutDuration?: number }>;
+            scripts?: ScriptTiming[];
           };
           const end = frame.startTime + frame.duration;
           this.push({
@@ -127,6 +227,7 @@ export class LifecycleTrace {
             afterStyleLayoutStartMs: frame.styleAndLayoutStart
               ? round(Math.max(0, end - frame.styleAndLayoutStart))
               : undefined,
+            ...(frame.scripts && this.attribution?.summarize(frame.scripts)),
             forcedStyleLayoutMs: frame.scripts
               ? round(
                   frame.scripts.reduce(

@@ -37,8 +37,8 @@ body{background:#191b24;--basicui-footer-height:40px}
 .XzQVNZx-stM-{height:90px;box-sizing:border-box;background:#333}
 #hltb-for-deck{position:relative}.hltb-info{position:relative;background:#333;border-bottom:2px solid #555}
 .hltb-info ul{list-style:none;margin:0;padding:10px 2.8vw;display:flex;justify-content:space-evenly;}
-.hltb-info li{text-align:center}.hltb-info p{margin:0;font-size:calc(16px * var(--text-scale,1))}
-.hltb-info .label{font-size:calc(10px * var(--text-scale,1))}
+.hltb-info li{text-align:center}.hltb-info p{margin:0;font-size:calc(16px * var(--hltb-text-scale,1))}
+.hltb-info .label{font-size:calc(10px * var(--hltb-text-scale,1))}
 .hltb-info-clean{position:absolute;top:-35vh;right:2.8vw;width:fit-content}
 .hltb-info-clean ul{flex-direction:column}
 .hltb-info-clean-default{position:absolute;top:-57px;height:57px;width:100%}
@@ -48,7 +48,7 @@ body{background:#191b24;--basicui-footer-height:40px}
 """
 detail = """
 <div id="top"></div><div class="aqfOaplliDM-" id="inner">
- <div class="tBc3IiNaaho-"><div class="i9KcRmbfbvg-" id="art"></div></div>
+ <div class="tBc3IiNaaho-"><div class="i9KcRmbfbvg-" id="art"><div class="hNHwGI-JZlg-"><img id="logo" src="data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%271000%27%20height=%27300%27%3E%3Crect%20width=%271000%27%20height=%27300%27%20fill=%27white%27/%3E%3C/svg%3E"></div></div></div>
  <div class="tDK2Pg6-zpk-" id="overview"><div class="FxbXgQP6ze4-">
  <div class="XzQVNZx-stM-" id="dock">Play · Steam Cloud · Controller · Settings</div>
  <div class="hKFZHHtKR24-">Native tabs</div>
@@ -69,8 +69,9 @@ qam = """<div class="QC-urYkMmYw-">
 <div class="ldDpFgRYF7Q-" id="customTitle" style="display:flex"><button><svg width="14" height="14"/></button><div>Plugin</div></div>
 </div><div class="ldDpFgRYF7Q-" id="outside">Other UI</div>"""
 measure = """() => {const get=id=>document.getElementById(id)?.getBoundingClientRect().toJSON();
-return {dock:get('dock'),foot:get('foot'),art:get('art'),bar:get('bar'),wrapper:get('hltb-for-deck'),
+return {dock:get('dock'),foot:get('foot'),art:get('art'),bar:get('bar'),wrapper:get('hltb-for-deck'),logo:get('logo'),
 height:parseFloat(document.querySelector('#inner').style.getPropertyValue('--ff-detail-controls-height')),
+clearance:parseFloat(getComputedStyle(document.querySelector('#inner')).getPropertyValue('--ff-hltb-clearance')) || 0,
 updates:window.layout.report().layoutUpdates,targets:window.layout.report().resizeTargets}}"""
 def load(page, content):
     page.set_content(f'<!doctype html><html data-frosted-fluorite><head><style>{native}</style></head><body>{content}</body></html>')
@@ -88,11 +89,23 @@ with sync_playwright() as p:
         load(page, detail)
         page.evaluate("startLayout")
         # Native, default, wrapped/default, side Clean, hidden, removal.
-        for mode in ("absent", "default", "large", "clean", "hidden", "removed"):
+        for mode in ("absent", "default", "warm-pending", "warm-visible", "large", "clean", "hidden", "removed"):
             if mode == "default":
                 page.locator("#overview").evaluate("(el,bar)=>el.insertAdjacentHTML('beforebegin',bar)",bar)
+            elif mode == "warm-pending":
+                page.evaluate("""() => {
+                  layout.setRoute(false);
+                  document.querySelector('#bar').className='hltb-info-absolute';
+                  document.querySelector('#hltb-for-deck').style.display='none';
+                  layout.setRoute(true);
+                }""")
+            elif mode == "warm-visible":
+                page.evaluate("""() => {
+                  document.querySelector('#bar').className='hltb-info';
+                  document.querySelector('#hltb-for-deck').style.display='block';
+                }""")
             elif mode == "large":
-                page.locator("#bar").evaluate("el=>el.style.setProperty('--text-scale',1.5)")
+                page.locator("#bar").evaluate("el=>el.style.setProperty('--hltb-text-scale',1.5)")
             elif mode == "clean":
                 page.locator("#bar").evaluate("el=>el.classList.add('hltb-info-clean')")
             elif mode == "hidden":
@@ -109,15 +122,27 @@ with sync_playwright() as p:
             overlap = h*.06
             expected = 40 + min(h*.96, max(h*.28, h-40-max(8,h*.012)-40-r['height']+overlap)) - overlap + r['height']
             assert abs(r['dock']['bottom']-expected) <= 2, (w,h,mode,r,expected)
-            if mode in ('default','large'):
-                assert r['bar']['bottom'] <= r['dock']['top'] + 1, (w,h,mode,r)
-                assert r['wrapper']['height'] > 0 and r['height'] > 90, (w,h,mode,r)
-                assert r['targets'] == 2, (w,h,mode,r)
+            if mode == 'absent':
+                baseline = r
+            assert abs(r['art']['height'] - baseline['art']['height']) < 1, (w,h,mode,r,baseline)
+            assert abs(r['dock']['bottom'] - baseline['dock']['bottom']) < 1, (w,h,mode,r,baseline)
+            assert abs(r['height'] - 90) <= 2, (w,h,mode,r)
+            if mode == 'default':
+                default_baseline = r
+            if mode in ('warm-pending', 'warm-visible'):
+                assert abs(r['clearance'] - default_baseline['clearance']) <= 1, (w,h,mode,r)
+                assert abs(r['logo']['y'] - default_baseline['logo']['y']) <= 1, (w,h,mode,r)
+                assert abs(r['logo']['height'] - default_baseline['logo']['height']) <= 1, (w,h,mode,r)
+            if mode in ('default','large','warm-visible'):
+                assert abs(r['bar']['bottom'] - r['dock']['top'] + 6) <= 1, (w,h,mode,r)
+                assert r['wrapper']['height'] == 0, (w,h,mode,r)
+                assert abs(r['clearance'] - r['bar']['height'] - 6) <= 1, (w,h,mode,r)
+                assert r['targets'] == 3, (w,h,mode,r)
                 assert page.locator("#details").is_visible()
-            elif mode == 'clean':
-                assert r['wrapper']['height'] == 0 and abs(r['height'] - 90) <= 2, (w,h,mode,r)
+            elif mode in ('hidden','warm-pending'):
+                assert r['clearance'] > 0 and not page.locator("#bar").is_visible(), (w,h,mode,r)
             else:
-                assert abs(r['height'] - 90) <= 2, (w,h,mode,r)
+                assert not r['clearance'], (w,h,mode,r)
             settle(page)
             assert page.evaluate(measure)['updates'] == r['updates'], (w,h,mode,'geometry feedback')
             count += 1

@@ -96,7 +96,7 @@ function Slider<K extends keyof Settings>({
         showValue
         valueSuffix={suffix}
         resetValue={Number(DEFAULTS[name])}
-        onChange={(next) => store.update({ [name]: next } as Partial<Settings>)}
+        onChange={(next) => store.update({ [name]: next } as Partial<Settings>, true)}
       />
     </PanelSectionRow>
   );
@@ -233,6 +233,7 @@ function Advanced() {
   const [mode, setMode] = useState(() => engine.getDiagnosticMode());
   const [message, setMessage] = useState("");
   const [trailerMessage, setTrailerMessage] = useState("");
+  const [homeMessage, setHomeMessage] = useState("");
   return (
     <>
       <PanelSection title="Session coverage">
@@ -259,9 +260,11 @@ function Advanced() {
               ["content-frost", "Content frost (no backdrop filters)"],
               ["no-palette", "Skip native palette"],
               ["no-keepalive", "Pause periodic refresh"],
+              ["fast-keepalive", "Previous full refresh (every 2.5s)"],
               ["no-global-watchers", "Pause power/toast watchers"],
               ["no-backdrops", "Disable backdrop filters"],
               ["clean-css-only", "Clean details CSS only (skip layout/Cloud runtime)"],
+              ["static-css", "Static theme CSS (pause automatic runtime and palette)"],
             ])}
             selectedOption={mode}
             onChange={(option) => {
@@ -277,6 +280,46 @@ function Advanced() {
             filters. Compare appearance and navigation; other modes may temporarily alter coverage.
           </small>
         </PanelSectionRow>
+      </PanelSection>
+      <PanelSection title="Home transition investigation">
+        <PanelSectionRow>
+          <small>
+            Start once and reproduce the flash twice in Normal mode. Switch to Static theme CSS and
+            repeat, then disable the theme and repeat with native Big Art Mode on. Save within two
+            minutes. Static mode temporarily changes coverage and does not save settings. No game
+            names, IDs, raw script names or URLs are saved.
+          </small>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem
+            onClick={() => {
+              setHomeMessage(
+                engine.beginHomeTransition()
+                  ? "Capture started. Close the menu and reproduce."
+                  : "Could not find Steam's main window.",
+              );
+            }}
+          >
+            Start Home transition capture
+          </ButtonItem>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem
+            onClick={() => {
+              const next = engine.finishHomeTransition();
+              void saveDiagnostics(next)
+                .then((path) => setHomeMessage(`Saved ${next.events.length} events: ${path}`))
+                .catch(() => setHomeMessage("Could not save Home transition capture"));
+            }}
+          >
+            Save Home transition capture
+          </ButtonItem>
+        </PanelSectionRow>
+        {homeMessage && (
+          <PanelSectionRow>
+            <small>{homeMessage}</small>
+          </PanelSectionRow>
+        )}
       </PanelSection>
       <PanelSection title="TrailerHero investigation">
         <PanelSectionRow>
@@ -445,7 +488,7 @@ export function Preferences() {
         />
         <PanelSectionRow>
           <div ref={panel}>
-            <small>{status} · 0.5.20</small>
+            <small>{status} · 0.5.22</small>
           </div>
         </PanelSectionRow>
         <SectionLink onClick={() => setPage("home")}>Home and carousel</SectionLink>

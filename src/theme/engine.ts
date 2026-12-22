@@ -25,24 +25,31 @@ import {
   isLiveDocument,
   mainGamepadDocument,
   observeBrowserViews,
-  observeMainRoute,
+  MainRouteObserver,
   RouteBranding,
   DetailRouteScope,
   type WindowKind,
+  type WindowTargets,
 } from "./windows";
 import { NativePalette } from "./palette";
 import { diagnosticCss, LifecycleTrace, type DiagnosticMode } from "./diagnostics";
 
 import { TrailerCapture } from "./trailerDiagnostic";
+import { HomeTransitionCapture } from "./homeTransitionDiagnostic";
+import { HomeBackdrop } from "./homeBackdrop";
 
 const ROOT_ATTRIBUTE = "data-frosted-fluorite";
 const TOAST_ATTRIBUTE = "data-ff-toast-host";
-const REFRESH_MS = 2500;
+const HEALTH_CHECK_MS = 2500;
+const FULL_FALLBACK_MS = 30_000;
+const STYLESHEET_COALESCE_MS = 150;
+const SETTINGS_DEBOUNCE_MS = 150;
 const RECENT_REFRESH_LIMIT = 32;
 const PHASES = [
   "classScan",
   "roleResolution",
   "windowDiscovery",
+  "healthCheck",
   "cssBuild",
   "cloudScan",
   "paletteSync",
@@ -58,7 +65,12 @@ const emptyPhases = () =>
 const round = (value: number) => Math.round(value * 100) / 100;
 
 interface ManagedDocument {
-  unlistenTrace?: () => void;
+  routeObserver?: MainRouteObserver;
+  routePath?: unknown;
+  homeBackdrop?: HomeBackdrop;
+  sheets: CSSStyleSheet[];
+  observedHead?: HTMLHeadElement;
+  headObserver?: MutationObserver;
   styleWrites: number;
   styleReattachments: number;
   homeKey?: string;
@@ -103,6 +115,9 @@ export interface CompatibilityReport {
   liveClassModules: number;
   runtime: {
     enabledRefreshes: number;
+    healthChecks: number;
+    healthCheckRefreshes: number;
+    fallbackRefreshes: number;
     lastRefreshMs: number;
     maxRefreshMs: number;
     meanRefreshMs: number;
@@ -145,6 +160,30 @@ export function isGamingMode(target: Window = window): boolean {
 export class ThemeEngine {
   private trace = new LifecycleTrace();
   private trailerCapture = new TrailerCapture();
+  private homeTransition = new HomeTransitionCapture();
+  beginHomeTransition(): boolean {
+    const doc = mainGamepadDocument();
+    if (!doc || !isLiveDocument(doc)) return false;
+    const stamp = steamStamp();
+    const roles = resolveRoles(UI as unknown as Registry, stamp, this.liveModules);
+    this.homeTransition.begin(
+      doc,
+      roles,
+      stamp,
+      () => ({ enabled: this.appliedSettings.enabled, mode: this.diagnosticMode }),
+      (callback) => {
+        // A separate opt-in subscription remains alive when the theme is off.
+        const observer = new MainRouteObserver(callback);
+        observer.sync(doc);
+        return () => observer.dispose();
+      },
+    );
+    return true;
+  }
+  finishHomeTransition() {
+    return this.homeTransition.finish();
+  }
+
   beginTrailerCapture(): void {
     this.trailerCapture.begin();
   }
@@ -168,7 +207,8 @@ export class ThemeEngine {
   private lastScan = 0;
   private removeViewObserver: (() => void) | undefined;
   private viewDocuments = new Map<Document, WindowKind>();
-  private viewRefresh: ReturnType<typeof setTimeout> | undefined;
+  private scheduledRefresh: ReturnType<typeof setTimeout> | undefined;
+  private scheduledDelay = 0;
   private lastViewScan = 0;
 
   private captureView = (doc: Document, kind: WindowKind): void => {
@@ -176,17 +216,25 @@ export class ThemeEngine {
     this.viewDocuments.set(doc, kind);
     // GetRenderElement may be called during a native React render.
     // Schedule styling outside that render, and coalesce repeated calls.
-    if (this.viewRefresh === undefined) {
-      this.viewRefresh = setTimeout(() => {
-        this.viewRefresh = undefined;
-        this.refresh();
-      }, 0);
-    }
+    this.scheduleRefresh();
   };
 
+  private scheduleRefresh(delay = 0): void {
+    if (!this.appliedSettings.enabled || this.diagnosticMode === "static-css") return;
+    if (this.scheduledRefresh !== undefined) {
+      if (delay >= this.scheduledDelay) return;
+      clearTimeout(this.scheduledRefresh);
+    }
+    this.scheduledDelay = delay;
+    this.scheduledRefresh = setTimeout(() => {
+      this.scheduledRefresh = undefined;
+      this.refresh();
+    }, delay);
+  }
+
   private stopViewObserver(): void {
-    clearTimeout(this.viewRefresh);
-    this.viewRefresh = undefined;
+    clearTimeout(this.scheduledRefresh);
+    this.scheduledRefresh = undefined;
     try {
       this.removeViewObserver?.();
     } catch {
@@ -219,8 +267,14 @@ export class ThemeEngine {
   }
   private interval: ReturnType<typeof setInterval> | undefined;
   private unsubscribe: (() => void) | undefined;
+  private settingsRefresh: ReturnType<typeof setTimeout> | undefined;
+  private appliedSettings = store.get();
   private logo = "";
   private refreshCount = 0;
+  private lastFullRefresh = 0;
+  private healthChecks = 0;
+  private healthCheckRefreshes = 0;
+  private fallbackRefreshes = 0;
   private lastRefreshMs = 0;
   private totalRefreshMs = 0;
   private maxRefreshMs = 0;
@@ -236,6 +290,7 @@ export class ThemeEngine {
       return run();
     } finally {
       const elapsed = performance.now() - start;
+      this.homeTransition.work(phase, elapsed);
       const stats = this.phases[phase];
       stats.calls++;
       stats.lastMs = elapsed;
@@ -248,35 +303,100 @@ export class ThemeEngine {
     if (this.interval !== undefined) return;
     this.startedAt = performance.now();
     let previousSettings = store.get();
+    this.appliedSettings = previousSettings;
     this.unsubscribe = store.subscribe(() => {
       // Saving status and persistence acknowledgements do not change the theme.
       const nextSettings = store.get();
       if (nextSettings === previousSettings) return;
+      const toggled = nextSettings.enabled !== previousSettings.enabled;
       previousSettings = nextSettings;
-      this.refresh();
+      clearTimeout(this.settingsRefresh);
+      this.settingsRefresh = undefined;
+      const apply = () => {
+        this.settingsRefresh = undefined;
+        this.appliedSettings = nextSettings;
+        this.refresh();
+      };
+      // Only continuous controls defer application. Normal toggles, choices,
+      // loading, and disabling restore/apply immediately. Lifecycle refreshes
+      // can still style new documents using the last applied snapshot.
+      if (store.shouldDeferTheme() && !toggled)
+        this.settingsRefresh = setTimeout(apply, SETTINGS_DEBOUNCE_MS);
+      else apply();
     });
     this.refresh();
-    this.interval = setInterval(() => {
-      if (this.diagnosticMode !== "no-keepalive") this.refresh();
-    }, REFRESH_MS);
+    this.interval = setInterval(() => this.healthCheck(), HEALTH_CHECK_MS);
+  }
+
+  private healthCheck(): void {
+    if (
+      !this.appliedSettings.enabled ||
+      this.diagnosticMode === "no-keepalive" ||
+      this.diagnosticMode === "static-css"
+    )
+      return;
+    // Retain the old full-refresh cadence as a session-only A/B control and
+    // while TrailerHero diagnostics are actively sampling.
+    if (this.diagnosticMode === "fast-keepalive" || this.trailerCapture.isActive()) {
+      this.refresh();
+      return;
+    }
+    const elapsed = Date.now() - this.lastFullRefresh;
+    if (elapsed < 0 || elapsed >= FULL_FALLBACK_MS) {
+      this.fallbackRefreshes++;
+      this.refresh();
+      return;
+    }
+    this.healthChecks++;
+    const changed = this.measure("healthCheck", () => {
+      const documents = this.collectWindows();
+      if (documents.size !== this.documents.size) return true;
+      for (const [doc, kind] of documents) {
+        const state = this.documents.get(doc);
+        if (!state || state.kind !== kind) return true;
+        try {
+          state.routeObserver?.sync(doc);
+          if (
+            !state.style.isConnected ||
+            doc.documentElement.getAttribute(ROOT_ATTRIBUTE) !== "" ||
+            doc.documentElement.getAttribute("data-ff-window") !== kind ||
+            state.observedHead !== (doc.head || undefined) ||
+            state.sheets.length !== doc.styleSheets.length ||
+            state.sheets.some((sheet, i) => sheet !== doc.styleSheets[i])
+          )
+            return true;
+        } catch {
+          return true;
+        }
+      }
+      return false;
+    });
+    if (changed) {
+      this.healthCheckRefreshes++;
+      this.refresh();
+    }
   }
 
   private refresh(): void {
-    // Constant-size diagnostics; no additional timers, observers, or logging.
-    if (!store.get().enabled) {
+    clearTimeout(this.scheduledRefresh);
+    this.scheduledRefresh = undefined;
+    // Constant-size diagnostics; no continuous logging or frame polling.
+    const started = performance.now();
+    if (!this.appliedSettings.enabled) {
       this.refreshTheme();
+      this.homeTransition.work("refresh", performance.now() - started);
       return;
     }
-    const started = performance.now();
     try {
       this.refreshTheme();
+      this.lastFullRefresh = Date.now();
       if (this.trailerCapture.isActive()) {
         for (const [doc, state] of this.documents) {
           if (state.kind === "main") {
             this.trailerCapture.sample(
               doc,
               this.roles,
-              store.get().cleanDetails,
+              this.appliedSettings.cleanDetails,
               this.diagnosticMode,
             );
             break;
@@ -285,6 +405,7 @@ export class ThemeEngine {
       }
     } finally {
       const elapsed = performance.now() - started;
+      this.homeTransition.work("refresh", elapsed);
       this.refreshCount++;
       this.lastRefreshMs = elapsed;
       this.totalRefreshMs += elapsed;
@@ -294,8 +415,24 @@ export class ThemeEngine {
     }
   }
 
+  private collectWindows(): WindowTargets {
+    const documents = this.measure("windowDiscovery", discoverWindows);
+    for (const [doc, kind] of this.viewDocuments) {
+      if (!isLiveDocument(doc)) this.viewDocuments.delete(doc);
+      else documents.set(doc, kind);
+    }
+    for (const [doc, target] of this.renderDocuments) {
+      if (!isLiveDocument(doc)) this.renderDocuments.delete(doc);
+      else if (!documents.has(doc)) documents.set(doc, target.kind);
+    }
+    // Only for older clients where a verified native root exists in the current window.
+    if (!documents.size && findRole(window.document, this.roles, "root").length)
+      documents.set(window.document, "main");
+    return documents;
+  }
+
   private refreshTheme(): void {
-    const settings = store.get();
+    const settings = this.appliedSettings;
     if (!settings.enabled) {
       this.stopViewObserver();
       this.cleanupDocuments();
@@ -312,22 +449,13 @@ export class ThemeEngine {
     this.roles = this.measure("roleResolution", () =>
       resolveRoles(UI as unknown as Registry, steamStamp(), this.liveModules),
     );
-    if (!this.removeViewObserver && Date.now() - this.lastViewScan > 15000) {
+    const staticCss = this.diagnosticMode === "static-css";
+    if (staticCss) this.stopViewObserver();
+    if (!staticCss && !this.removeViewObserver && Date.now() - this.lastViewScan > 15000) {
       this.lastViewScan = Date.now();
       this.removeViewObserver = observeBrowserViews(steamStamp(), this.captureView);
     }
-    const documents = this.measure("windowDiscovery", discoverWindows);
-    for (const [doc, kind] of this.viewDocuments) {
-      if (!isLiveDocument(doc)) this.viewDocuments.delete(doc);
-      else documents.set(doc, kind);
-    }
-    for (const [doc, target] of this.renderDocuments) {
-      if (!isLiveDocument(doc)) this.renderDocuments.delete(doc);
-      else if (!documents.has(doc)) documents.set(doc, target.kind);
-    }
-    // Only for older clients where a verified native root exists in the current window.
-    if (!documents.size && findRole(window.document, this.roles, "root").length)
-      documents.set(window.document, "main");
+    const documents = this.collectWindows();
     for (const [doc, state] of this.documents) {
       if (!documents.has(doc)) this.detach(doc, state);
     }
@@ -357,6 +485,7 @@ export class ThemeEngine {
           (doc.head ?? doc.documentElement).append(element);
           state = {
             style: element,
+            sheets: [],
             styleWrites: 0,
             styleReattachments: 0,
             observer: undefined,
@@ -384,13 +513,25 @@ export class ThemeEngine {
           state.styleWrites++;
           this.trace.mark("css-write", kind);
         }
-        if (kind === "main" && !state.unlistenTrace) {
-          this.trace.observe(doc);
-          state.unlistenTrace = observeMainRoute(doc, (path) => this.trace.route(path));
+        if (kind === "main" && !staticCss) {
+          if (!state.routeObserver) {
+            this.trace.observe(doc);
+            state.routeObserver = new MainRouteObserver((path, changed) => {
+              this.trace.route(path);
+              state.routePath = path;
+              state.homeBackdrop?.onRoute(path);
+              if (changed) this.scheduleRefresh();
+            });
+          }
+          state.routeObserver.sync(doc);
+        } else if (state.routeObserver) {
+          state.routeObserver.dispose();
+          state.routeObserver = undefined;
         }
         state.kind = kind;
-        state.branding.sync(doc, kind === "main" && settings.branding);
+        state.branding.sync(doc, !staticCss && kind === "main" && settings.branding);
         const power =
+          !staticCss &&
           this.diagnosticMode !== "no-global-watchers" &&
           settings.menus &&
           (kind === "main" || kind === "menu" || kind === "overlay");
@@ -403,36 +544,56 @@ export class ThemeEngine {
         if (state.powerKey !== powerKey) {
           state.stopPower?.();
           state.stopPower = power
-            ? watchPowerMenu(doc, this.roles, () => {
-                // The localization store is owned by SharedJSContext.
-                try {
-                  const title = window.LocalizationManager?.LocalizeString("#Power", true);
-                  if (title && title !== "#Power") return title;
-                } catch {
-                  /* Native localization may not be ready. */
-                }
-                return "Power";
-              })
+            ? watchPowerMenu(
+                doc,
+                this.roles,
+                () => {
+                  // The localization store is owned by SharedJSContext.
+                  try {
+                    const title = window.LocalizationManager?.LocalizeString("#Power", true);
+                    if (title && title !== "#Power") return title;
+                  } catch {
+                    /* Native localization may not be ready. */
+                  }
+                  return "Power";
+                },
+                (name, duration) => this.homeTransition.work(name, duration),
+              )
             : undefined;
           state.powerKey = powerKey;
         }
         const details =
+          !staticCss &&
           kind === "main" &&
           settings.gameDetails &&
           settings.cleanDetails &&
           this.diagnosticMode !== "clean-css-only";
-        const home = kind === "main" && settings.home;
+        const home = !staticCss && kind === "main" && settings.home;
         const homeKey = JSON.stringify([
           home,
+          this.diagnosticMode === "normal",
           this.roles.homeRoot,
           this.roles.homeScroll,
           this.roles.homeRecentHost,
           this.roles.homeFeed,
           this.roles.recent,
+          this.roles.nativeCarousel,
+          this.roles.nativeCard,
+          this.roles.homeHero,
         ]);
         if (state.homeKey !== homeKey) {
           state.stopHome?.();
-          state.stopHome = home ? watchHome(doc, this.roles) : undefined;
+          state.homeBackdrop?.dispose();
+          state.homeBackdrop =
+            home && this.diagnosticMode === "normal"
+              ? new HomeBackdrop(doc, this.roles)
+              : undefined;
+          state.homeBackdrop?.onRoute(state.routePath);
+          state.stopHome = home
+            ? watchHome(doc, this.roles, (name, duration) =>
+                this.homeTransition.work(name, duration),
+              )
+            : undefined;
           state.homeKey = homeKey;
         }
         const detailKey = JSON.stringify([
@@ -459,31 +620,37 @@ export class ThemeEngine {
           state.tracedDetailRoute = undefined;
           if (details) {
             const target = state;
-            target.details = watchDetails(doc, this.roles, (roots) => {
-              if (!roots.length) {
-                if (target.cloud) {
-                  const start = performance.now();
-                  target.cloud.dispose();
-                  this.trace.mark(
-                    "detail-cloud-detach",
-                    kind,
-                    undefined,
-                    performance.now() - start,
-                  );
+            target.details = watchDetails(
+              doc,
+              this.roles,
+              (roots) => {
+                if (!roots.length) {
+                  if (target.cloud) {
+                    const start = performance.now();
+                    target.cloud.dispose();
+                    this.trace.mark(
+                      "detail-cloud-detach",
+                      kind,
+                      undefined,
+                      performance.now() - start,
+                    );
+                  }
+                  target.cloud = undefined;
+                } else {
+                  if (!target.cloud) {
+                    target.cloud = new CloudDock(doc, this.roles);
+                    this.trace.mark("detail-cloud-attach", kind);
+                  }
+                  this.measure("cloudScan", () => target.cloud?.setRoots(roots));
                 }
-                target.cloud = undefined;
-              } else {
-                if (!target.cloud) {
-                  target.cloud = new CloudDock(doc, this.roles);
-                  this.trace.mark("detail-cloud-attach", kind);
-                }
-                this.measure("cloudScan", () => target.cloud?.setRoots(roots));
-              }
-            });
+              },
+              (name, duration) => this.homeTransition.work(name, duration),
+            );
             target.detailRoute = new DetailRouteScope();
             target.tracedDetailRoute = (active) => {
               const start = performance.now();
               target.details?.setRoute(active);
+              this.homeTransition.work("detailRoute", performance.now() - start);
               if (active !== undefined)
                 this.trace.mark(
                   active ? "detail-enter" : "detail-exit",
@@ -501,7 +668,7 @@ export class ThemeEngine {
           target.details.refresh();
         }
         // Recolor native chrome even when every structural selector is unknown.
-        if (this.diagnosticMode === "no-palette") {
+        if (staticCss || this.diagnosticMode === "no-palette") {
           const restored = this.palette.restore(doc);
           if (restored) this.trace.mark("palette-restore", kind, restored);
           state.paletteEdits = 0;
@@ -521,9 +688,16 @@ export class ThemeEngine {
           if (writes) this.trace.mark("palette-write", kind, writes, performance.now() - started);
           if (restored) this.trace.mark("palette-restore", kind, restored);
         }
+        state.sheets = Array.from(doc.styleSheets);
+        if (staticCss) {
+          state.headObserver?.disconnect();
+          state.headObserver = undefined;
+          state.observedHead = undefined;
+        } else this.observeStylesheets(doc, state);
         // The current client hosts toasts inside the native UI/browser view.
         // Never move Steam windows themselves. Only reposition verified hosts.
         if (
+          !staticCss &&
           this.diagnosticMode !== "no-global-watchers" &&
           settings.notifications &&
           settings.notificationPosition !== "steam"
@@ -538,6 +712,49 @@ export class ThemeEngine {
         if (state) this.detach(doc, state);
       }
     }
+  }
+
+  // Head-only observer: no document-wide class/attribute monitoring and no
+  // reacting to our own stylesheet writes. CSSOM-only changes and styles
+  // outside the head still have the bounded fallback/identity check.
+  private observeStylesheets(doc: Document, state: ManagedDocument): void {
+    const head = doc.head || undefined;
+    if (state.observedHead === head) return;
+    state.headObserver?.disconnect();
+    state.headObserver = undefined;
+    state.observedHead = head;
+    const Observer = doc.defaultView?.MutationObserver;
+    if (!head || !Observer) return;
+    const isSheet = (node: Node) =>
+      node !== state.style &&
+      node.nodeType === 1 &&
+      (node as Element).matches("style,link") &&
+      !/(?:decky|plugin|theme|frosted)/i.test((node as Element).id);
+    state.headObserver = new Observer((records) => {
+      if (this.documents.get(doc) !== state) return;
+      if (!state.style.isConnected) {
+        this.scheduleRefresh();
+        return;
+      }
+      if (
+        records.some(
+          (record) =>
+            isSheet(record.target) ||
+            (record.type === "characterData" &&
+              !!record.target.parentElement &&
+              isSheet(record.target.parentElement)) ||
+            [...record.addedNodes, ...record.removedNodes].some(isSheet),
+        )
+      )
+        this.scheduleRefresh(STYLESHEET_COALESCE_MS);
+    });
+    state.headObserver.observe(head, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["href", "rel", "disabled", "media"],
+    });
   }
 
   private observeToasts(doc: Document, state: ManagedDocument): void {
@@ -610,9 +827,11 @@ export class ThemeEngine {
     // A destroyed native window can throw during teardown. Still release all
     // other observers, timers, patches and CSS ownership.
     for (const cleanup of [
-      () => state.unlistenTrace?.(),
+      () => state.routeObserver?.dispose(),
+      () => state.headObserver?.disconnect(),
       () => this.stopToasts(state),
       () => state.branding.dispose(),
+      () => state.homeBackdrop?.dispose(),
       () => state.stopHome?.(),
       () => state.stopPower?.(),
       () => state.detailRoute?.dispose(),
@@ -649,7 +868,7 @@ export class ThemeEngine {
       roles[key] = { mapped: resolved.length, legacy: fallback.length, present };
     }
     return {
-      version: "0.5.20",
+      version: "0.5.22",
       capturedAt: new Date().toISOString(),
       stamp: steamStamp(),
       documents: this.documents.size,
@@ -660,6 +879,9 @@ export class ThemeEngine {
       lifecycle: this.trace.report(),
       runtime: {
         enabledRefreshes: this.refreshCount,
+        healthChecks: this.healthChecks,
+        healthCheckRefreshes: this.healthCheckRefreshes,
+        fallbackRefreshes: this.fallbackRefreshes,
         lastRefreshMs: round(this.lastRefreshMs),
         maxRefreshMs: round(this.maxRefreshMs),
         meanRefreshMs: round(this.totalRefreshMs / (this.refreshCount || 1)),
@@ -689,9 +911,9 @@ export class ThemeEngine {
         ) as CompatibilityReport["runtime"]["phases"],
       },
       appearance: {
-        animationMs: store.get().animation,
-        blurPx: store.get().blur,
-        reducedEffects: store.get().reducedEffects,
+        animationMs: this.appliedSettings.animation,
+        blurPx: this.appliedSettings.blur,
+        reducedEffects: this.appliedSettings.reducedEffects,
       },
       targets: [...this.documents].map(([doc, state]) => ({
         kind: state.kind,
@@ -729,6 +951,8 @@ export class ThemeEngine {
   dispose(): void {
     clearInterval(this.interval);
     this.interval = undefined;
+    clearTimeout(this.settingsRefresh);
+    this.settingsRefresh = undefined;
     this.unsubscribe?.();
     this.unsubscribe = undefined;
     this.cssCache.clear();
@@ -738,6 +962,8 @@ export class ThemeEngine {
     this.liveModules = [];
     this.lastScan = 0;
     this.refreshCount = this.lastRefreshMs = this.totalRefreshMs = this.maxRefreshMs = 0;
+    this.lastFullRefresh = 0;
+    this.healthChecks = this.healthCheckRefreshes = this.fallbackRefreshes = 0;
     this.recentRefreshes = [];
     this.startedAt = 0;
     this.attachedDocuments = this.detachedDocuments = 0;
@@ -745,6 +971,7 @@ export class ThemeEngine {
     this.trace.disconnect();
     this.trace = new LifecycleTrace();
     this.trailerCapture.reset();
+    this.homeTransition.reset();
     this.diagnosticMode = "normal";
   }
 }

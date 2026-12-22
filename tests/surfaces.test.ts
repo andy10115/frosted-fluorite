@@ -504,19 +504,25 @@ test("clean game page uses a decorative down cue without changing the action doc
 
 test("game and cinematic logos have independent responsive bounds and visibility", () => {
   const css = detailAndLaunchCss(settings, roles);
-  assert.match(css, /width:min\(30vw,55vh\)!important;height:min\(20vh,36%\)/);
+  assert.match(
+    css,
+    /width:min\(30vw,55vh\)!important;height:min\(20vh,calc\(\(100% - var\(--ff-hltb-clearance,0px\)\) \* \.36\)\)/,
+  );
   assert.match(css, /width:min\(48vw,85vh\)!important;height:28vh/);
   assert.match(css, /object-fit:contain!important;object-position:left bottom/);
   assert.match(css, /object-fit:contain!important;object-position:center/);
   assert.match(
     css,
-    /inset:auto auto calc\(var\(--ff-dock-overlap\) \+ max\(12px,2vh\)\) clamp\(16px,3vw,64px\)/,
+    /inset:auto auto calc\(var\(--ff-dock-overlap\) \+ max\(12px,2vh\) \+ var\(--ff-hltb-clearance,0px\)\) clamp\(16px,3vw,64px\)/,
   );
   const larger = detailAndLaunchCss(
     normalizeSettings({ gameLogoSize: 150, launchLogoSize: 60 }),
     roles,
   );
-  assert.match(larger, /width:min\(45vw,82.5vh\)!important;height:min\(30vh,36%\)/);
+  assert.match(
+    larger,
+    /width:min\(45vw,82.5vh\)!important;height:min\(30vh,calc\(\(100% - var\(--ff-hltb-clearance,0px\)\) \* \.36\)\)/,
+  );
   assert.match(larger, /width:min\(28.8vw,51vh\)!important;height:16.8vh/);
   const hiddenHero = detailAndLaunchCss(normalizeSettings({ showGameLogo: false }), roles);
   assert.doesNotMatch(hiddenHero, /object-position:left bottom/);
@@ -559,7 +565,7 @@ test("logo placement is restricted to recognized artwork roots and leaves the do
   );
 });
 
-test("HLTB default styling targets only the in-flow library row without changing clean layouts", () => {
+test("HLTB default styling overlays only the library row without changing clean layouts", () => {
   const css = detailAndLaunchCss(settings, roles);
   const doc = new JSDOM(`<html data-frosted-fluorite><body>
     <div class="aqfOaplliDM-"><div class="tBc3IiNaaho-"><div class="i9KcRmbfbvg-"></div></div>
@@ -570,15 +576,26 @@ test("HLTB default styling targets only the in-flow library row without changing
     .split("\n")
     .find(
       (line) =>
-        line.includes("hltb-info") && line.includes("top:calc(-1 * var(--ff-dock-overlap))"),
+        line.includes("hltb-info") && line.includes("bottom:calc(var(--ff-dock-overlap) + 6px)"),
     )!;
   assert.ok(offset);
   const selector = offset.split(" {")[0]!;
   const bar = doc.querySelector("#bar")!;
   assert.equal(doc.querySelector(selector), bar);
+  assert.match(offset, /position:absolute!important/);
+  const wrapper = css
+    .split("\n")
+    .find((line) => line.includes("#hltb-for-deck") && line.includes("height:0!important"))!;
+  const clearance = css
+    .split("\n")
+    .find((line) => line.includes("--ff-hltb-clearance:var(--ff-detail-hltb-height"))!;
+  assert.equal(doc.querySelector(wrapper.split(" {")[0]!), bar.parentElement);
+  assert.equal(doc.querySelector(clearance.split(" {")[0]!), bar.parentElement!.parentElement);
   for (const mode of ["hltb-info-clean", "hltb-info-clean-default"]) {
     bar.classList.add(mode);
     assert.equal(doc.querySelector(selector), null);
+    assert.equal(doc.querySelector(wrapper.split(" {")[0]!), null);
+    assert.equal(doc.querySelector(clearance.split(" {")[0]!), null);
     bar.classList.remove(mode);
   }
   assert.doesNotMatch(

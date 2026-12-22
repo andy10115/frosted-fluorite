@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.22 — 2026-12-22 (Performance and visual polish)
+
+- Refresh on route, browser-view, and stylesheet changes instead of rebuilding the theme continuously. Use a lightweight 2.5-second health check and a 30-second full safety net.
+- Cache rejected inline palette sheets by rule identity, periodically revalidating in-place edits. Coalesce continuous slider updates after 150 ms; toggles and native restoration stay immediate.
+- Keep the selected game's Home backdrop visible when returning from game details. Suppress the redundant crossfade between incorrectly framed copies while Steam restores focus; preserve normal carousel animations, page fades, masks, input and layout.
+- Keep HLTB Default artwork and action dock geometry stable. Reserve the logo clearance from the previous measured row while stats load; use a provisional height on the first hidden Default row. Clean layouts and Store behavior remain unchanged.
+- Add opt-in, bounded Home transition and HLTB geometry captures, including rendering and anonymous script timings where supported. Diagnostic modes remain session-only and Normal is the default.
+- Preserve existing frost, appearance settings, saved defaults and TrailerHero compatibility.
+
 ## 0.5.20 — 2026-12-20 (DeckyHub compatibility)
 
 - Add the canonical GitHub repository identity to the packaged manifest so DeckyHub can verify installations and updates.

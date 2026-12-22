@@ -1,6 +1,6 @@
 {
   "name": "frosted-fluorite",
-  "version": "0.5.20",
+  "version": "0.5.22",
   "description": "A Bazzite-inspired, self-contained Decky theme for Gaming Mode",
   "scripts": {
     "build": "rollup -c",

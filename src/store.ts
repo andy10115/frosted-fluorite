@@ -11,11 +11,13 @@ class SettingsStore {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private queue = Promise.resolve();
   private revision = 0;
+  private deferTheme = false;
   private disposed = false;
   private status = "Loading preferences…";
 
   get = (): Settings => this.value;
   getStatus = (): string => this.status;
+  shouldDeferTheme = (): boolean => this.deferTheme;
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -35,7 +37,10 @@ class SettingsStore {
     try {
       const data = await readSettings();
       if (this.disposed) return;
-      if (revision === this.revision) this.value = normalizeSettings(data);
+      if (revision === this.revision) {
+        this.deferTheme = false;
+        this.value = normalizeSettings(data);
+      }
       this.status = "Preferences loaded";
     } catch {
       if (this.disposed) return;
@@ -44,9 +49,10 @@ class SettingsStore {
     this.emit();
   }
 
-  update(patch: Partial<Settings>): void {
+  update(patch: Partial<Settings>, deferTheme = false): void {
     if (this.disposed) return;
     this.revision++;
+    this.deferTheme = deferTheme;
     this.value = normalizeSettings({ ...this.value, ...patch });
     this.status = "Saving preferences…";
     this.emit();
@@ -78,6 +84,7 @@ class SettingsStore {
   dispose(): void {
     if (this.timer !== undefined) this.flush();
     // Let any still-mounted route immediately render its native content.
+    this.deferTheme = false;
     this.value = { ...this.value, enabled: false };
     this.emit();
     this.disposed = true;

@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { diagnosticCss, LifecycleTrace, routeCategory } from "../src/theme/diagnostics";
+import {
+  diagnosticCss,
+  LifecycleTrace,
+  routeCategory,
+  ScriptAttribution,
+} from "../src/theme/diagnostics";
 
 test("navigation reports classify paths without retaining identifiers", () => {
   const trace = new LifecycleTrace();
@@ -30,8 +35,38 @@ test("backdrop diagnostic changes only our filter declarations, never default CS
     "html{backdrop-filter:blur(16px)!important;-webkit-backdrop-filter: blur(16px);color:red}div{filter:drop-shadow(0 0 1px black)}";
   assert.equal(diagnosticCss(css, "normal"), css);
   assert.equal(diagnosticCss(css, "no-palette"), css);
+  assert.equal(diagnosticCss(css, "static-css"), css);
   assert.equal(
     diagnosticCss(css, "no-backdrops"),
     "html{backdrop-filter:none!important;-webkit-backdrop-filter: none;color:red}div{filter:drop-shadow(0 0 1px black)}",
   );
+});
+
+test("script attribution is bounded, uses anonymous labels, and removes raw source data", () => {
+  const sampler = new ScriptAttribution();
+  const script = {
+    sourceURL: "https://steamloopback.host/steamui/secret-file.js?secret-param=123",
+    sourceFunctionName: "secretFunction",
+    sourceCharPosition: 42,
+    invokerType: "event-listener",
+    windowAttribution: "self",
+    duration: 230,
+    forcedStyleAndLayoutDuration: 18,
+    pauseDuration: 3,
+  };
+  const other = {
+    sourceURL: "http://localhost:1337/plugins/Frosted%20Fluorite/dist/index.js",
+    duration: 12,
+    invokerType: "private invocation",
+    windowAttribution: "private window",
+  };
+  const summary = sampler.summarize([other, script, { duration: 4 }]);
+  assert.equal(summary.scriptCount, 3);
+  assert.equal(summary.scriptMs, 246);
+  assert.equal(summary.scriptPauseMs, 3);
+  assert.match(summary.topScripts[0]!, /^steam-ui-path#\d+ \| event-listener \| self \| 230ms/);
+  assert.match(summary.topScripts[1]!, /^frosted-fluorite#\d+ \| unknown \| unknown \| 12ms/);
+  assert.equal(sampler.summarize([script]).topScripts[0], summary.topScripts[0]);
+  assert.equal(sampler.summarize(Array(20).fill(script)).topScripts.length, 4);
+  assert.doesNotMatch(JSON.stringify(summary), /secret|http:|https:|private|localhost/);
 });

@@ -2,6 +2,8 @@ import { roleSelector, type RoleSelectors, type Role } from "./discovery";
 
 const selector = (roles: RoleSelectors, role: Role) => roleSelector(roles, role) || ":not(*)";
 const own = "data-ff-native-home";
+type Work = (name: string, duration: number) => void;
+const noopWork: Work = () => {};
 
 // Each watcher receives an immutable resolved-role snapshot; avoid rebuilding
 // the same selectors on every DOM mutation or geometry measurement.
@@ -31,7 +33,7 @@ export type HomeLayout = (() => void) & {
 };
 
 /** Home must have both native sibling sections. No generic content or game-detail roots. */
-export function watchHome(doc: Document, roles: RoleSelectors): HomeLayout {
+export function watchHome(doc: Document, roles: RoleSelectors, work: Work = noopWork): HomeLayout {
   const win = doc.defaultView!;
   const sel = cachedSelector(roles);
   const rootSelector = sel("homeRoot");
@@ -87,7 +89,9 @@ export function watchHome(doc: Document, roles: RoleSelectors): HomeLayout {
         release(root, state);
         owned.delete(root);
       }
-    maxScanMs = Math.max(maxScanMs, performance.now() - started);
+    const elapsed = performance.now() - started;
+    maxScanMs = Math.max(maxScanMs, elapsed);
+    work("homeStructureScan", elapsed);
   };
   const mo = new win.MutationObserver((records) => {
     const started = performance.now();
@@ -108,7 +112,9 @@ export function watchHome(doc: Document, roles: RoleSelectors): HomeLayout {
     )
       sync();
     else skippedBatches++;
-    maxMutationMs = Math.max(maxMutationMs, performance.now() - started);
+    const elapsed = performance.now() - started;
+    maxMutationMs = Math.max(maxMutationMs, elapsed);
+    work("homeMutation", elapsed);
   });
   mo.observe(doc.body || doc.documentElement, { childList: true, subtree: true });
   sync();
@@ -165,6 +171,7 @@ export function watchDetails(
   doc: Document,
   roles: RoleSelectors,
   onRoots: (roots: readonly HTMLElement[]) => void = () => {},
+  work: Work = noopWork,
 ): DetailLayout {
   const win = doc.defaultView!;
   const sel = cachedSelector(roles);
@@ -177,8 +184,16 @@ export function watchDetails(
     root: HTMLElement;
     cloud: HTMLElement | null;
     hltb: HTMLElement | null;
+    hltbRow: HTMLElement | null;
   };
   let pages: Page[] = [];
+  // HLTB mounts an initially hidden row while it fetches stats and hydrates
+  // the layout preference. Remember only the last confirmed Default mode and
+  // its measured logo clearance in this document/viewport; never read plugin
+  // storage or make a hidden plugin row focusable.
+  let hltbDefaultKnown = false;
+  let hltbClearance: { width: number; height: number; scale: number; pixels: number } | undefined;
+  const hltbModeObserver = new win.MutationObserver(() => measure());
   let observed = new Set<Element>();
   let route: boolean | undefined;
   let observing = false;
@@ -202,6 +217,7 @@ export function watchDetails(
   function clearPage(page: Page) {
     page.inner.style.removeProperty("--ff-detail-controls-height");
     page.inner.style.removeProperty("--ff-detail-art-top");
+    page.inner.style.removeProperty("--ff-detail-hltb-height");
   }
   function measure() {
     if (disposed || route === false || !pages.length) return;
@@ -209,36 +225,79 @@ export function watchDetails(
     measureCalls++;
     // Read every independent box first, then write. The observed dock and
     // cloud sizes are independent of the hero's calculated height.
-    const measurements = pages.flatMap(({ inner, overview, art, dock, cloud, hltb }) => {
+    const measurements = pages.flatMap(({ inner, overview, art, dock, cloud, hltb, hltbRow }) => {
       if (!inner.isConnected || !dock.offsetHeight) return [];
       const bottom = Math.max(
         layoutTop(dock) + dock.offsetHeight,
         cloud?.offsetHeight ? layoutTop(cloud) + cloud.offsetHeight : 0,
       );
-      // HLTB's default bar lives BETWEEN Header and AppDetailsOverviewPanel,
-      // not inside the overview. Its in-flow wrapper contributes height even
-      // though the visible bar is offset above the dock by CSS. Clean side
-      // overlays and hidden/no-result bars have zero layout height.
-      const height = Math.round(bottom - layoutTop(overview) + (hltb?.offsetHeight ?? 0));
+      // Reserve only actual in-flow space for unknown or unstyled add-ons.
+      // The verified HLTB default row is an overlay with a zero-height wrapper.
+      // Its measured height clears the logo, never resizes the hero or dock.
+      const flow = hltb?.offsetHeight ?? 0;
+      const row = hltbRow?.offsetHeight ?? 0;
+      const defaultMode = hltbRow?.matches(
+        ".hltb-info:not(.hltb-info-clean,.hltb-info-clean-default)",
+      );
+      const pendingMode = hltbRow?.classList.contains("hltb-info-absolute");
+      if (defaultMode) hltbDefaultKnown = true;
+      else if (hltbRow?.matches(".hltb-info-clean,.hltb-info-clean-default")) {
+        hltbDefaultKnown = false;
+        hltbClearance = undefined;
+      }
+      const width = win.innerWidth;
+      const viewportHeight = win.innerHeight;
+      const scale = Math.min(
+        1.5,
+        Math.max(
+          0.75,
+          Number(hltbRow?.style.getPropertyValue("--hltb-text-scale")) ||
+            (pendingMode ? hltbClearance?.scale : 1) ||
+            1,
+        ),
+      );
+      let hltbHeight = 0;
+      if (flow === 0 && (defaultMode || (pendingMode && hltbDefaultKnown))) {
+        if (defaultMode && row > 0) {
+          hltbHeight = row + 6;
+          hltbClearance = { width, height: viewportHeight, scale, pixels: hltbHeight };
+        } else {
+          const known = hltbClearance;
+          // Exact last height when the display and text scale are unchanged.
+          // For the first hidden Default row, approximate the two native text
+          // lines, padding and border until the independent row can be measured.
+          hltbHeight =
+            known?.width === width && known.height === viewportHeight && known.scale === scale
+              ? known.pixels
+              : Math.round(28 + 31.2 * scale);
+        }
+      }
+      const height = Math.round(bottom - layoutTop(overview) + flow);
       const top = Math.max(0, Math.round(layoutTop(art)));
-      return height > 0 && height < win.innerHeight ? [{ inner, height, top }] : [];
+      return height > 0 && height < win.innerHeight ? [{ inner, height, top, hltbHeight }] : [];
     });
-    for (const { inner, height, top } of measurements) {
+    for (const { inner, height, top, hltbHeight } of measurements) {
       const controls = height + "px",
-        start = top + "px";
+        start = top + "px",
+        clearance = hltbHeight + "px";
       if (
         inner.style.getPropertyValue("--ff-detail-controls-height") !== controls ||
-        inner.style.getPropertyValue("--ff-detail-art-top") !== start
+        inner.style.getPropertyValue("--ff-detail-art-top") !== start ||
+        inner.style.getPropertyValue("--ff-detail-hltb-height") !== clearance
       ) {
         inner.style.setProperty("--ff-detail-controls-height", controls);
         inner.style.setProperty("--ff-detail-art-top", start);
+        inner.style.setProperty("--ff-detail-hltb-height", clearance);
         layoutUpdates++;
       }
     }
-    maxMeasureMs = Math.max(maxMeasureMs, performance.now() - started);
+    const elapsed = performance.now() - started;
+    maxMeasureMs = Math.max(maxMeasureMs, elapsed);
+    work("detailMeasure", elapsed);
   }
   function scan() {
     if (disposed || route === false) return;
+    const started = performance.now();
     structureScans++;
     const next: Page[] = [];
     for (const inner of doc.querySelectorAll<HTMLElement>(sel("detailInner"))) {
@@ -257,7 +316,9 @@ export function watchDetails(
       ) {
         if (sibling.id === "hltb-for-deck") hltb = sibling as HTMLElement;
       }
-      next.push({ inner, header, overview, art, root, dock, cloud, hltb });
+      const hltbRow =
+        hltb?.querySelector<HTMLElement>(":scope > :is(.hltb-info,.hltb-info-absolute)") ?? null;
+      next.push({ inner, header, overview, art, root, dock, cloud, hltb, hltbRow });
     }
     for (const page of pages) if (!next.some((n) => n.inner === page.inner)) clearPage(page);
     const nextObserved = new Set<Element>();
@@ -265,6 +326,7 @@ export function watchDetails(
       nextObserved.add(page.dock);
       if (page.cloud) nextObserved.add(page.cloud);
       if (page.hltb) nextObserved.add(page.hltb);
+      if (page.hltbRow) nextObserved.add(page.hltbRow);
       // Third-party bars inserted before the native dock can affect its
       // untransformed offset without resizing the dock itself. Observe those
       // siblings, not the layout container or hero whose height we control.
@@ -287,8 +349,22 @@ export function watchDetails(
     const oldRoots = pages.map((p) => p.root);
     const roots = next.map((p) => p.root);
     pages = next;
+    hltbModeObserver.disconnect();
+    for (const page of pages) {
+      if (page.hltb)
+        hltbModeObserver.observe(page.hltb, {
+          attributes: true,
+          attributeFilter: ["style", "hidden"],
+        });
+      if (page.hltbRow)
+        hltbModeObserver.observe(page.hltbRow, {
+          attributes: true,
+          attributeFilter: ["class", "style"],
+        });
+    }
     if (oldRoots.length !== roots.length || roots.some((r, i) => r !== oldRoots[i])) onRoots(roots);
     measure();
+    work("detailStructureScan", performance.now() - started);
   }
   // Only structural insertions/replacements or actual page mutations trigger
   // discovery. A Home animation, clock, or unrelated popup is not a detail scan.
@@ -296,8 +372,8 @@ export function watchDetails(
     if (
       records.some(
         (record) =>
-          pages.some(({ root, inner, header, overview }) =>
-            [root, inner, header, overview].some((element) => record.target === element),
+          pages.some(({ root, inner, header, overview, hltb }) =>
+            [root, inner, header, overview, hltb].some((element) => record.target === element),
           ) ||
           [...record.addedNodes, ...record.removedNodes].some(
             (node) =>
@@ -311,6 +387,7 @@ export function watchDetails(
   });
   function stopPageWork() {
     mutation.disconnect();
+    hltbModeObserver.disconnect();
     win.removeEventListener("resize", measure);
     observing = false;
     for (const el of observed) resize?.unobserve(el);
@@ -364,6 +441,7 @@ export function watchPowerMenu(
   doc: Document,
   roles: RoleSelectors,
   localizedPower: () => string | undefined,
+  work: Work = noopWork,
 ) {
   const attribute = "data-ff-power-menu";
   const header = selector(roles, "contextHeader");
@@ -394,6 +472,7 @@ export function watchPowerMenu(
     maxScanMs = Math.max(maxScanMs, performance.now() - started);
   };
   const observer = new doc.defaultView!.MutationObserver((records) => {
+    const started = performance.now();
     batches++;
     // Context menus have a verified semantic class. A mutation outside them
     // matters only if it inserts or removes a context-menu element/subtree.
@@ -412,6 +491,7 @@ export function watchPowerMenu(
     });
     if (relevant) sync();
     else skipped++;
+    work("powerMutation", performance.now() - started);
   });
   observer.observe(doc.body || doc.documentElement, {
     childList: true,

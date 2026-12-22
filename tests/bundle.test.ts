@@ -45,6 +45,17 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
     Object.defineProperty(globalThis, key, { value, writable: true, configurable: true });
   }
   const realSetTimeout = globalThis.setTimeout;
+  const realSetInterval = globalThis.setInterval;
+  const realDateNow = Date.now;
+  let clockOffset = 0;
+  let tick: () => void = () => assert.fail("health timer not started");
+  Date.now = () => realDateNow() + clockOffset;
+  // Exercise the health timer deterministically instead of waiting 30s.
+  set("setInterval", (callback: () => void, delay: number) => {
+    assert.equal(delay, 2500);
+    tick = callback;
+    return realSetInterval(callback, 1_000_000);
+  });
   // Exercise the automatic fallback without a real twelve-second wait.
   set("setTimeout", (callback: (...args: unknown[]) => void, delay: number, ...args: unknown[]) =>
     realSetTimeout(callback, delay === 12000 ? 80 : delay, ...args),
@@ -137,6 +148,7 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
     );
   });
   const nativeRender = nativeMemo.type;
+  const sliderChanges = new Map<string, (value: number) => void>();
   set("DFL", {
     Focusable: focusable,
     DialogButton: (props: { className?: string; children: React.ReactNode; onClick: () => void }) =>
@@ -201,6 +213,10 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
           React.createElement("option", { key: opt.data, value: opt.data }, opt.label),
         ),
       ),
+    SliderField: (props: { label: string; value: number; onChange: (value: number) => void }) => {
+      sliderChanges.set(props.label, props.onChange);
+      return React.createElement("div", null, props.value);
+    },
     ToggleField: (props: { label: string; checked: boolean; onChange: (value: boolean) => void }) =>
       React.createElement(
         "label",
@@ -337,6 +353,55 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
       settingsRoot.render(plugin!.content);
       await new Promise((resolve) => realSetTimeout(resolve, 150));
     });
+    const clickSetting = (label: string) => {
+      const buttons = qam.window.document.querySelectorAll<HTMLButtonElement>("#settings button");
+      const button = [...buttons].find((candidate) => candidate.textContent === label);
+      button!.click();
+    };
+    const enableToggle = () =>
+      qam.window.document.querySelector<HTMLInputElement>("#settings input[type=checkbox]")!;
+    const initialColor = nativeRule.style.getPropertyValue("background-color");
+    await act(async () => {
+      clickSetting("Glass and colors");
+    });
+    await act(async () => {
+      sliderChanges.get("Color tint")!(35);
+      sliderChanges.get("Color tint")!(10);
+    });
+    assert.equal(nativeRule.style.getPropertyValue("background-color"), initialColor);
+    // Leaving the preferences page triggers a document registration refresh.
+    // It must not apply the pending slider value before its debounce settles.
+    await act(async () => {
+      clickSetting("Back to Frosted Fluorite");
+    });
+    assert.equal(nativeRule.style.getPropertyValue("background-color"), initialColor);
+    await act(async () => {
+      await new Promise((resolve) => realSetTimeout(resolve, 200));
+    });
+    assert.notEqual(nativeRule.style.getPropertyValue("background-color"), initialColor);
+    // Disable while a slider change is pending; no late timer may reapply CSS.
+    await act(async () => {
+      clickSetting("Glass and colors");
+    });
+    await act(async () => {
+      sliderChanges.get("Color tint")!(65);
+      clickSetting("Back to Frosted Fluorite");
+    });
+    await act(async () => {
+      enableToggle().click();
+    });
+    assert.equal(dom.window.document.getElementById("frosted-fluorite-styles"), null);
+    await act(async () => {
+      await new Promise((resolve) => realSetTimeout(resolve, 200));
+    });
+    assert.equal(dom.window.document.getElementById("frosted-fluorite-styles"), null);
+    await act(async () => {
+      enableToggle().click();
+    });
+    assert.equal(nativeRule.style.getPropertyValue("background-color"), initialColor);
+    // Reopen the browser view as before disabling the theme.
+    new BrowserView().GetRenderElement();
+    await new Promise((resolve) => realSetTimeout(resolve, 20));
     assert.equal(nativeMemo.type, nativeRender);
     assert.equal(removed, false);
     await act(async () => {
@@ -492,7 +557,7 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
       reset("Save compatibility report").click();
       await Promise.resolve();
     });
-    assert.equal(diagnostics.version, "0.5.20");
+    assert.equal(diagnostics.version, "0.5.22");
     assert.ok(diagnostics.targets.every((target: any) => target.domElements > 0));
     assert.ok(diagnostics.targets.every((target: any) => target.themeCssChars > 0));
     assert.equal(diagnostics.documents, 2); // Menu has not reopened since reset.
@@ -514,6 +579,72 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
     assert.equal(diagnostics.diagnosticMode, "normal");
     assert.ok(diagnostics.lifecycle.counts["css-write"] > 0);
     assert.ok(diagnostics.lifecycle.counts["palette-write"] > 0);
+    const saveReport = async () => {
+      await act(async () => {
+        reset("Save compatibility report").click();
+        await Promise.resolve();
+      });
+      return diagnostics.runtime;
+    };
+    await new Promise((resolve) => realSetTimeout(resolve, 25));
+    const idle = await saveReport();
+    tick();
+    tick();
+    tick();
+    const afterIdle = await saveReport();
+    assert.equal(afterIdle.healthChecks, idle.healthChecks + 3);
+    assert.equal(afterIdle.enabledRefreshes, idle.enabledRefreshes);
+    assert.equal(afterIdle.phases.roleResolution.calls, idle.phases.roleResolution.calls);
+    assert.equal(afterIdle.phases.paletteSync.calls, idle.phases.paletteSync.calls);
+
+    // A missed popup event still triggers a full refresh on the old cadence.
+    const keyboard = new JSDOM("<title>SP Keyboard_uid2</title>", {
+      url: "https://steamloopback.host/",
+    });
+    const popupManager = steamWindow.g_PopupManager as { m_mapPopups: Map<string, unknown> };
+    const popups = popupManager.m_mapPopups;
+    try {
+      popups.set("SP Keyboard_uid2", { m_popup: keyboard.window });
+      tick();
+      assert.ok(keyboard.window.document.getElementById("frosted-fluorite-styles"));
+      popups.delete("SP Keyboard_uid2");
+      tick();
+      assert.equal(keyboard.window.document.getElementById("frosted-fluorite-styles"), null);
+    } finally {
+      popups.delete("SP Keyboard_uid2");
+      keyboard.window.close();
+    }
+
+    // New stylesheet and lost-owned-style events recover without the timer.
+    const extra = dom.window.document.createElement("style");
+    extra.textContent = ".abcdefghijk- {color:#1a9fff}";
+    dom.window.document.head.append(extra);
+    const extraRule = extra.sheet!.cssRules[0] as CSSStyleRule;
+    const originalExtraColor = extraRule.style.getPropertyValue("color");
+    await new Promise((resolve) => realSetTimeout(resolve, 200));
+    assert.notEqual(extraRule.style.getPropertyValue("color"), originalExtraColor);
+    const ownedStyle = dom.window.document.getElementById("frosted-fluorite-styles")!;
+    ownedStyle.remove();
+    await new Promise((resolve) => realSetTimeout(resolve, 25));
+    assert.equal(dom.window.document.getElementById("frosted-fluorite-styles"), ownedStyle);
+    extra.remove();
+    await new Promise((resolve) => realSetTimeout(resolve, 200));
+    assert.equal(extraRule.style.getPropertyValue("color"), originalExtraColor);
+
+    // Route events drive validation even with the safety net inactive.
+    const beforeRoute = await saveReport();
+    navigate("/library/search");
+    await new Promise((resolve) => realSetTimeout(resolve, 25));
+    assert.ok((await saveReport()).enabledRefreshes > beforeRoute.enabledRefreshes);
+    navigate("/library/home");
+    await new Promise((resolve) => realSetTimeout(resolve, 25));
+    const beforeFallback = await saveReport();
+    clockOffset += 31_000;
+    tick();
+    const afterFallback = await saveReport();
+    assert.equal(afterFallback.fallbackRefreshes, beforeFallback.fallbackRefreshes + 1);
+    assert.equal(afterFallback.enabledRefreshes, beforeFallback.enabledRefreshes + 1);
+
     const settingsSnapshot = JSON.stringify(persisted);
     const mode = qam.window.document.querySelector<HTMLSelectElement>(
       "select[aria-label='Diagnostic mode']",
@@ -539,7 +670,14 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
     await chooseMode("no-global-watchers");
     assert.ok(diagnostics.targets.every((target: any) => !target.powerWatcher));
     assert.ok(diagnostics.targets.some((target: any) => target.paletteEdits > 0));
+    await chooseMode("fast-keepalive");
+    const fast = diagnostics.runtime.enabledRefreshes;
+    tick();
+    assert.equal((await saveReport()).enabledRefreshes, fast + 1);
     await chooseMode("no-keepalive");
+    const paused = diagnostics.runtime.enabledRefreshes;
+    tick();
+    assert.equal((await saveReport()).enabledRefreshes, paused);
     const initialCss = dom.window.document.getElementById("frosted-fluorite-styles")!.textContent;
     await chooseMode("legacy-frost");
     const legacyCss = dom.window.document.getElementById("frosted-fluorite-styles")!.textContent;
@@ -572,7 +710,64 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
       initialCss,
     );
     assert.ok(diagnostics.targets.some((target: any) => target.powerWatcher));
+    await chooseMode("static-css");
+    assert.equal(
+      dom.window.document.getElementById("frosted-fluorite-styles")!.textContent,
+      initialCss,
+    );
+    assert.equal(routeListeners.size, 0, "static CSS removes automatic route watchers");
+    assert.ok(
+      diagnostics.targets.every(
+        (target: any) =>
+          !target.homeLayout &&
+          !target.detailLayout &&
+          !target.powerWatcher &&
+          target.paletteEdits === 0,
+      ),
+    );
+    const staticRefreshes = diagnostics.runtime.enabledRefreshes;
+    navigate("/library/app/7654321");
+    navigate("/library/home");
+    tick();
+    await new Promise((resolve) => realSetTimeout(resolve, 30));
+    assert.equal((await saveReport()).enabledRefreshes, staticRefreshes);
+    await chooseMode("normal");
+    assert.ok(diagnostics.targets.some((target: any) => target.homeLayout));
+    assert.ok(diagnostics.targets.some((target: any) => target.paletteEdits > 0));
     assert.equal(JSON.stringify(persisted), settingsSnapshot);
+    await act(async () => {
+      reset("Start Home transition capture").click();
+    });
+    assert.equal(routeListeners.size, 4);
+    navigate("/library/app/7654321");
+    await new Promise((resolve) => realSetTimeout(resolve, 50));
+    navigate("/library/home");
+    await new Promise((resolve) => realSetTimeout(resolve, 50));
+    await act(async () => {
+      reset("Back to Frosted Fluorite").click();
+    });
+    await act(async () => {
+      checkbox().click();
+    });
+    assert.equal(routeListeners.size, 1, "capture survives disabling theme");
+    navigate("/library/app/7654321");
+    await new Promise((resolve) => realSetTimeout(resolve, 50));
+    navigate("/library/home");
+    await new Promise((resolve) => realSetTimeout(resolve, 50));
+    await act(async () => {
+      reset("Advanced and compatibility").click();
+    });
+    await act(async () => {
+      reset("Save Home transition capture").click();
+      await Promise.resolve();
+    });
+    assert.equal(diagnostics.diagnostic, "Home return and detail geometry");
+    assert.ok(diagnostics.events.some((event: any) => event.event === "route" && event.enabled));
+    assert.ok(diagnostics.events.some((event: any) => event.event === "route" && !event.enabled));
+    assert.ok(diagnostics.events.some((event: any) => event.event === "frame"));
+    assert.ok(diagnostics.events.some((event: any) => event.event === "detail"));
+    assert.doesNotMatch(JSON.stringify(diagnostics), /7654321/);
+    assert.equal(routeListeners.size, 0, "capture unsubscribes on save");
     await act(async () => {
       mount.unmount();
       settingsRoot.unmount();
@@ -590,6 +785,7 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
         plugin!.onDismount();
       });
     }
+    Date.now = realDateNow;
     dom.window.close();
     shared.window.close();
     qam.window.close();
