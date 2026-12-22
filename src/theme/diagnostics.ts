@@ -106,7 +106,8 @@ export class ScriptAttribution {
                 ? "steam-ui-path"
                 : "other";
     if (!url) return category;
-    const name = typeof script.sourceFunctionName === "string" ? script.sourceFunctionName.slice(0, 128) : "";
+    const name =
+      typeof script.sourceFunctionName === "string" ? script.sourceFunctionName.slice(0, 128) : "";
     const position = finiteDuration(script.sourceCharPosition);
     let hash = this.seed;
     for (const ch of url + ":" + position + ":" + name)
@@ -122,18 +123,29 @@ export class ScriptAttribution {
   summarize(scripts: readonly ScriptTiming[]) {
     const duration = (script: ScriptTiming) => finiteDuration(script.duration);
     const kind = (script: ScriptTiming) =>
-      ["user-callback", "event-listener", "resolve-promise", "reject-promise", "classic-script", "module-script"].includes(script.invokerType ?? "")
+      [
+        "user-callback",
+        "event-listener",
+        "resolve-promise",
+        "reject-promise",
+        "classic-script",
+        "module-script",
+      ].includes(script.invokerType ?? "")
         ? script.invokerType
         : "unknown";
     const window = (script: ScriptTiming) =>
-      ["self", "descendant", "ancestor", "same-page", "other"].includes(script.windowAttribution ?? "")
+      ["self", "descendant", "ancestor", "same-page", "other"].includes(
+        script.windowAttribution ?? "",
+      )
         ? script.windowAttribution
         : "unknown";
     const top = [...scripts].sort((a, b) => duration(b) - duration(a)).slice(0, 4);
     return {
       scriptCount: scripts.length,
       scriptMs: round(scripts.reduce((total, script) => total + duration(script), 0)),
-      scriptPauseMs: round(scripts.reduce((total, script) => total + finiteDuration(script.pauseDuration), 0)),
+      scriptPauseMs: round(
+        scripts.reduce((total, script) => total + finiteDuration(script.pauseDuration), 0),
+      ),
       // Compact human-readable rows keep the full capture below the backend's
       // size cap. The anonymous # label is comparable within this capture only.
       topScripts: top.map(

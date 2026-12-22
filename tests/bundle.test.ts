@@ -711,9 +711,20 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
     );
     assert.ok(diagnostics.targets.some((target: any) => target.powerWatcher));
     await chooseMode("static-css");
-    assert.equal(dom.window.document.getElementById("frosted-fluorite-styles")!.textContent, initialCss);
+    assert.equal(
+      dom.window.document.getElementById("frosted-fluorite-styles")!.textContent,
+      initialCss,
+    );
     assert.equal(routeListeners.size, 0, "static CSS removes automatic route watchers");
-    assert.ok(diagnostics.targets.every((target: any) => !target.homeLayout && !target.detailLayout && !target.powerWatcher && target.paletteEdits === 0));
+    assert.ok(
+      diagnostics.targets.every(
+        (target: any) =>
+          !target.homeLayout &&
+          !target.detailLayout &&
+          !target.powerWatcher &&
+          target.paletteEdits === 0,
+      ),
+    );
     const staticRefreshes = diagnostics.runtime.enabledRefreshes;
     navigate("/library/app/7654321");
     navigate("/library/home");

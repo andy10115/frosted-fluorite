@@ -284,10 +284,10 @@ function Advanced() {
       <PanelSection title="Home transition investigation">
         <PanelSectionRow>
           <small>
-            Start once and reproduce the flash twice in Normal mode. Switch to Static theme CSS
-            and repeat, then disable the theme and repeat with native Big Art Mode on. Save within
-            two minutes. Static mode temporarily changes coverage and does not save settings.
-            No game names, IDs, raw script names or URLs are saved.
+            Start once and reproduce the flash twice in Normal mode. Switch to Static theme CSS and
+            repeat, then disable the theme and repeat with native Big Art Mode on. Save within two
+            minutes. Static mode temporarily changes coverage and does not save settings. No game
+            names, IDs, raw script names or URLs are saved.
           </small>
         </PanelSectionRow>
         <PanelSectionRow>

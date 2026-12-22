@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { diagnosticCss, LifecycleTrace, routeCategory, ScriptAttribution } from "../src/theme/diagnostics";
+import {
+  diagnosticCss,
+  LifecycleTrace,
+  routeCategory,
+  ScriptAttribution,
+} from "../src/theme/diagnostics";
 
 test("navigation reports classify paths without retaining identifiers", () => {
   const trace = new LifecycleTrace();
@@ -36,7 +41,6 @@ test("backdrop diagnostic changes only our filter declarations, never default CS
     "html{backdrop-filter:none!important;-webkit-backdrop-filter: none;color:red}div{filter:drop-shadow(0 0 1px black)}",
   );
 });
-
 
 test("script attribution is bounded, uses anonymous labels, and removes raw source data", () => {
   const sampler = new ScriptAttribution();

@@ -326,7 +326,12 @@ export class ThemeEngine {
   }
 
   private healthCheck(): void {
-    if (!this.appliedSettings.enabled || this.diagnosticMode === "no-keepalive" || this.diagnosticMode === "static-css") return;
+    if (
+      !this.appliedSettings.enabled ||
+      this.diagnosticMode === "no-keepalive" ||
+      this.diagnosticMode === "static-css"
+    )
+      return;
     // Retain the old full-refresh cadence as a session-only A/B control and
     // while TrailerHero diagnostics are actively sampling.
     if (this.diagnosticMode === "fast-keepalive" || this.trailerCapture.isActive()) {
@@ -534,16 +539,21 @@ export class ThemeEngine {
         if (state.powerKey !== powerKey) {
           state.stopPower?.();
           state.stopPower = power
-            ? watchPowerMenu(doc, this.roles, () => {
-                // The localization store is owned by SharedJSContext.
-                try {
-                  const title = window.LocalizationManager?.LocalizeString("#Power", true);
-                  if (title && title !== "#Power") return title;
-                } catch {
-                  /* Native localization may not be ready. */
-                }
-                return "Power";
-              }, (name, duration) => this.homeTransition.work(name, duration))
+            ? watchPowerMenu(
+                doc,
+                this.roles,
+                () => {
+                  // The localization store is owned by SharedJSContext.
+                  try {
+                    const title = window.LocalizationManager?.LocalizeString("#Power", true);
+                    if (title && title !== "#Power") return title;
+                  } catch {
+                    /* Native localization may not be ready. */
+                  }
+                  return "Power";
+                },
+                (name, duration) => this.homeTransition.work(name, duration),
+              )
             : undefined;
           state.powerKey = powerKey;
         }
@@ -564,7 +574,11 @@ export class ThemeEngine {
         ]);
         if (state.homeKey !== homeKey) {
           state.stopHome?.();
-          state.stopHome = home ? watchHome(doc, this.roles, (name, duration) => this.homeTransition.work(name, duration)) : undefined;
+          state.stopHome = home
+            ? watchHome(doc, this.roles, (name, duration) =>
+                this.homeTransition.work(name, duration),
+              )
+            : undefined;
           state.homeKey = homeKey;
         }
         const detailKey = JSON.stringify([
@@ -591,27 +605,32 @@ export class ThemeEngine {
           state.tracedDetailRoute = undefined;
           if (details) {
             const target = state;
-            target.details = watchDetails(doc, this.roles, (roots) => {
-              if (!roots.length) {
-                if (target.cloud) {
-                  const start = performance.now();
-                  target.cloud.dispose();
-                  this.trace.mark(
-                    "detail-cloud-detach",
-                    kind,
-                    undefined,
-                    performance.now() - start,
-                  );
+            target.details = watchDetails(
+              doc,
+              this.roles,
+              (roots) => {
+                if (!roots.length) {
+                  if (target.cloud) {
+                    const start = performance.now();
+                    target.cloud.dispose();
+                    this.trace.mark(
+                      "detail-cloud-detach",
+                      kind,
+                      undefined,
+                      performance.now() - start,
+                    );
+                  }
+                  target.cloud = undefined;
+                } else {
+                  if (!target.cloud) {
+                    target.cloud = new CloudDock(doc, this.roles);
+                    this.trace.mark("detail-cloud-attach", kind);
+                  }
+                  this.measure("cloudScan", () => target.cloud?.setRoots(roots));
                 }
-                target.cloud = undefined;
-              } else {
-                if (!target.cloud) {
-                  target.cloud = new CloudDock(doc, this.roles);
-                  this.trace.mark("detail-cloud-attach", kind);
-                }
-                this.measure("cloudScan", () => target.cloud?.setRoots(roots));
-              }
-            }, (name, duration) => this.homeTransition.work(name, duration));
+              },
+              (name, duration) => this.homeTransition.work(name, duration),
+            );
             target.detailRoute = new DetailRouteScope();
             target.tracedDetailRoute = (active) => {
               const start = performance.now();

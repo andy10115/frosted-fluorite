@@ -406,7 +406,10 @@ export class HomeTransitionCapture {
   }
 
   work(name: string, duration: number): void {
-    if (this.started === undefined || (name !== "refresh" && name !== "detailRoute" && performance.now() >= this.until))
+    if (
+      this.started === undefined ||
+      (name !== "refresh" && name !== "detailRoute" && performance.now() >= this.until)
+    )
       return;
     if (name !== "refresh" && duration < 0.5) return;
     this.record("work", { name, duration: round(duration), ...this.context?.() });
