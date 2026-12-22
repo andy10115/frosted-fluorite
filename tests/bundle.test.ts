@@ -557,7 +557,7 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
       reset("Save compatibility report").click();
       await Promise.resolve();
     });
-    assert.equal(diagnostics.version, "0.5.22-diagnostic.2");
+    assert.equal(diagnostics.version, "0.5.22-diagnostic.3");
     assert.ok(diagnostics.targets.every((target: any) => target.domElements > 0));
     assert.ok(diagnostics.targets.every((target: any) => target.themeCssChars > 0));
     assert.equal(diagnostics.documents, 2); // Menu has not reopened since reset.
@@ -710,6 +710,19 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
       initialCss,
     );
     assert.ok(diagnostics.targets.some((target: any) => target.powerWatcher));
+    await chooseMode("static-css");
+    assert.equal(dom.window.document.getElementById("frosted-fluorite-styles")!.textContent, initialCss);
+    assert.equal(routeListeners.size, 0, "static CSS removes automatic route watchers");
+    assert.ok(diagnostics.targets.every((target: any) => !target.homeLayout && !target.detailLayout && !target.powerWatcher && target.paletteEdits === 0));
+    const staticRefreshes = diagnostics.runtime.enabledRefreshes;
+    navigate("/library/app/7654321");
+    navigate("/library/home");
+    tick();
+    await new Promise((resolve) => realSetTimeout(resolve, 30));
+    assert.equal((await saveReport()).enabledRefreshes, staticRefreshes);
+    await chooseMode("normal");
+    assert.ok(diagnostics.targets.some((target: any) => target.homeLayout));
+    assert.ok(diagnostics.targets.some((target: any) => target.paletteEdits > 0));
     assert.equal(JSON.stringify(persisted), settingsSnapshot);
     await act(async () => {
       reset("Start Home transition capture").click();

@@ -264,6 +264,7 @@ function Advanced() {
               ["no-global-watchers", "Pause power/toast watchers"],
               ["no-backdrops", "Disable backdrop filters"],
               ["clean-css-only", "Clean details CSS only (skip layout/Cloud runtime)"],
+              ["static-css", "Static theme CSS (pause automatic runtime and palette)"],
             ])}
             selectedOption={mode}
             onChange={(option) => {
@@ -283,10 +284,10 @@ function Advanced() {
       <PanelSection title="Home transition investigation">
         <PanelSectionRow>
           <small>
-            Start once, close this menu and reproduce the flash twice. Disable the theme and repeat
-            with native Big Art Mode on, then return here and save within two minutes. To
-            investigate HLTB, capture a detail visit in Default and Clean modes. No game names, IDs,
-            or artwork URLs are saved.
+            Start once and reproduce the flash twice in Normal mode. Switch to Static theme CSS
+            and repeat, then disable the theme and repeat with native Big Art Mode on. Save within
+            two minutes. Static mode temporarily changes coverage and does not save settings.
+            No game names, IDs, raw script names or URLs are saved.
           </small>
         </PanelSectionRow>
         <PanelSectionRow>
@@ -487,7 +488,7 @@ export function Preferences() {
         />
         <PanelSectionRow>
           <div ref={panel}>
-            <small>{status} · 0.5.22-diagnostic.2</small>
+            <small>{status} · 0.5.22-diagnostic.3</small>
           </div>
         </PanelSectionRow>
         <SectionLink onClick={() => setPage("home")}>Home and carousel</SectionLink>

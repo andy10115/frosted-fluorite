@@ -2,6 +2,8 @@ import { roleSelector, type RoleSelectors, type Role } from "./discovery";
 
 const selector = (roles: RoleSelectors, role: Role) => roleSelector(roles, role) || ":not(*)";
 const own = "data-ff-native-home";
+type Work = (name: string, duration: number) => void;
+const noopWork: Work = () => {};
 
 // Each watcher receives an immutable resolved-role snapshot; avoid rebuilding
 // the same selectors on every DOM mutation or geometry measurement.
@@ -31,7 +33,7 @@ export type HomeLayout = (() => void) & {
 };
 
 /** Home must have both native sibling sections. No generic content or game-detail roots. */
-export function watchHome(doc: Document, roles: RoleSelectors): HomeLayout {
+export function watchHome(doc: Document, roles: RoleSelectors, work: Work = noopWork): HomeLayout {
   const win = doc.defaultView!;
   const sel = cachedSelector(roles);
   const rootSelector = sel("homeRoot");
@@ -87,7 +89,9 @@ export function watchHome(doc: Document, roles: RoleSelectors): HomeLayout {
         release(root, state);
         owned.delete(root);
       }
-    maxScanMs = Math.max(maxScanMs, performance.now() - started);
+    const elapsed = performance.now() - started;
+    maxScanMs = Math.max(maxScanMs, elapsed);
+    work("homeStructureScan", elapsed);
   };
   const mo = new win.MutationObserver((records) => {
     const started = performance.now();
@@ -108,7 +112,9 @@ export function watchHome(doc: Document, roles: RoleSelectors): HomeLayout {
     )
       sync();
     else skippedBatches++;
-    maxMutationMs = Math.max(maxMutationMs, performance.now() - started);
+    const elapsed = performance.now() - started;
+    maxMutationMs = Math.max(maxMutationMs, elapsed);
+    work("homeMutation", elapsed);
   });
   mo.observe(doc.body || doc.documentElement, { childList: true, subtree: true });
   sync();
@@ -165,6 +171,7 @@ export function watchDetails(
   doc: Document,
   roles: RoleSelectors,
   onRoots: (roots: readonly HTMLElement[]) => void = () => {},
+  work: Work = noopWork,
 ): DetailLayout {
   const win = doc.defaultView!;
   const sel = cachedSelector(roles);
@@ -242,10 +249,13 @@ export function watchDetails(
         layoutUpdates++;
       }
     }
-    maxMeasureMs = Math.max(maxMeasureMs, performance.now() - started);
+    const elapsed = performance.now() - started;
+    maxMeasureMs = Math.max(maxMeasureMs, elapsed);
+    work("detailMeasure", elapsed);
   }
   function scan() {
     if (disposed || route === false) return;
+    const started = performance.now();
     structureScans++;
     const next: Page[] = [];
     for (const inner of doc.querySelectorAll<HTMLElement>(sel("detailInner"))) {
@@ -298,6 +308,7 @@ export function watchDetails(
     pages = next;
     if (oldRoots.length !== roots.length || roots.some((r, i) => r !== oldRoots[i])) onRoots(roots);
     measure();
+    work("detailStructureScan", performance.now() - started);
   }
   // Only structural insertions/replacements or actual page mutations trigger
   // discovery. A Home animation, clock, or unrelated popup is not a detail scan.
@@ -373,6 +384,7 @@ export function watchPowerMenu(
   doc: Document,
   roles: RoleSelectors,
   localizedPower: () => string | undefined,
+  work: Work = noopWork,
 ) {
   const attribute = "data-ff-power-menu";
   const header = selector(roles, "contextHeader");
@@ -403,6 +415,7 @@ export function watchPowerMenu(
     maxScanMs = Math.max(maxScanMs, performance.now() - started);
   };
   const observer = new doc.defaultView!.MutationObserver((records) => {
+    const started = performance.now();
     batches++;
     // Context menus have a verified semantic class. A mutation outside them
     // matters only if it inserts or removes a context-menu element/subtree.
@@ -421,6 +434,7 @@ export function watchPowerMenu(
     });
     if (relevant) sync();
     else skipped++;
+    work("powerMutation", performance.now() - started);
   });
   observer.observe(doc.body || doc.documentElement, {
     childList: true,

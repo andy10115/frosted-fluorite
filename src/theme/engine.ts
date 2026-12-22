@@ -217,7 +217,7 @@ export class ThemeEngine {
   };
 
   private scheduleRefresh(delay = 0): void {
-    if (!this.appliedSettings.enabled) return;
+    if (!this.appliedSettings.enabled || this.diagnosticMode === "static-css") return;
     if (this.scheduledRefresh !== undefined) {
       if (delay >= this.scheduledDelay) return;
       clearTimeout(this.scheduledRefresh);
@@ -326,7 +326,7 @@ export class ThemeEngine {
   }
 
   private healthCheck(): void {
-    if (!this.appliedSettings.enabled || this.diagnosticMode === "no-keepalive") return;
+    if (!this.appliedSettings.enabled || this.diagnosticMode === "no-keepalive" || this.diagnosticMode === "static-css") return;
     // Retain the old full-refresh cadence as a session-only A/B control and
     // while TrailerHero diagnostics are actively sampling.
     if (this.diagnosticMode === "fast-keepalive" || this.trailerCapture.isActive()) {
@@ -441,7 +441,9 @@ export class ThemeEngine {
     this.roles = this.measure("roleResolution", () =>
       resolveRoles(UI as unknown as Registry, steamStamp(), this.liveModules),
     );
-    if (!this.removeViewObserver && Date.now() - this.lastViewScan > 15000) {
+    const staticCss = this.diagnosticMode === "static-css";
+    if (staticCss) this.stopViewObserver();
+    if (!staticCss && !this.removeViewObserver && Date.now() - this.lastViewScan > 15000) {
       this.lastViewScan = Date.now();
       this.removeViewObserver = observeBrowserViews(steamStamp(), this.captureView);
     }
@@ -503,7 +505,7 @@ export class ThemeEngine {
           state.styleWrites++;
           this.trace.mark("css-write", kind);
         }
-        if (kind === "main") {
+        if (kind === "main" && !staticCss) {
           if (!state.routeObserver) {
             this.trace.observe(doc);
             state.routeObserver = new MainRouteObserver((path, changed) => {
@@ -517,8 +519,9 @@ export class ThemeEngine {
           state.routeObserver = undefined;
         }
         state.kind = kind;
-        state.branding.sync(doc, kind === "main" && settings.branding);
+        state.branding.sync(doc, !staticCss && kind === "main" && settings.branding);
         const power =
+          !staticCss &&
           this.diagnosticMode !== "no-global-watchers" &&
           settings.menus &&
           (kind === "main" || kind === "menu" || kind === "overlay");
@@ -540,16 +543,17 @@ export class ThemeEngine {
                   /* Native localization may not be ready. */
                 }
                 return "Power";
-              })
+              }, (name, duration) => this.homeTransition.work(name, duration))
             : undefined;
           state.powerKey = powerKey;
         }
         const details =
+          !staticCss &&
           kind === "main" &&
           settings.gameDetails &&
           settings.cleanDetails &&
           this.diagnosticMode !== "clean-css-only";
-        const home = kind === "main" && settings.home;
+        const home = !staticCss && kind === "main" && settings.home;
         const homeKey = JSON.stringify([
           home,
           this.roles.homeRoot,
@@ -560,7 +564,7 @@ export class ThemeEngine {
         ]);
         if (state.homeKey !== homeKey) {
           state.stopHome?.();
-          state.stopHome = home ? watchHome(doc, this.roles) : undefined;
+          state.stopHome = home ? watchHome(doc, this.roles, (name, duration) => this.homeTransition.work(name, duration)) : undefined;
           state.homeKey = homeKey;
         }
         const detailKey = JSON.stringify([
@@ -607,11 +611,12 @@ export class ThemeEngine {
                 }
                 this.measure("cloudScan", () => target.cloud?.setRoots(roots));
               }
-            });
+            }, (name, duration) => this.homeTransition.work(name, duration));
             target.detailRoute = new DetailRouteScope();
             target.tracedDetailRoute = (active) => {
               const start = performance.now();
               target.details?.setRoute(active);
+              this.homeTransition.work("detailRoute", performance.now() - start);
               if (active !== undefined)
                 this.trace.mark(
                   active ? "detail-enter" : "detail-exit",
@@ -629,7 +634,7 @@ export class ThemeEngine {
           target.details.refresh();
         }
         // Recolor native chrome even when every structural selector is unknown.
-        if (this.diagnosticMode === "no-palette") {
+        if (staticCss || this.diagnosticMode === "no-palette") {
           const restored = this.palette.restore(doc);
           if (restored) this.trace.mark("palette-restore", kind, restored);
           state.paletteEdits = 0;
@@ -650,10 +655,15 @@ export class ThemeEngine {
           if (restored) this.trace.mark("palette-restore", kind, restored);
         }
         state.sheets = Array.from(doc.styleSheets);
-        this.observeStylesheets(doc, state);
+        if (staticCss) {
+          state.headObserver?.disconnect();
+          state.headObserver = undefined;
+          state.observedHead = undefined;
+        } else this.observeStylesheets(doc, state);
         // The current client hosts toasts inside the native UI/browser view.
         // Never move Steam windows themselves. Only reposition verified hosts.
         if (
+          !staticCss &&
           this.diagnosticMode !== "no-global-watchers" &&
           settings.notifications &&
           settings.notificationPosition !== "steam"
@@ -823,7 +833,7 @@ export class ThemeEngine {
       roles[key] = { mapped: resolved.length, legacy: fallback.length, present };
     }
     return {
-      version: "0.5.22-diagnostic.2",
+      version: "0.5.22-diagnostic.3",
       capturedAt: new Date().toISOString(),
       stamp: steamStamp(),
       documents: this.documents.size,

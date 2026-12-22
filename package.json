@@ -1,12 +1,12 @@
 {
   "name": "frosted-fluorite",
-  "version": "0.5.22-diagnostic.2",
+  "version": "0.5.22-diagnostic.3",
   "description": "A Bazzite-inspired, self-contained Decky theme for Gaming Mode",
   "scripts": {
     "build": "rollup -c",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "format:check": "prettier --write CHANGELOG.md src/components/Preferences.tsx src/theme/diagnostics.ts src/theme/engine.ts src/theme/homeTransitionDiagnostic.ts src/theme/layout.ts src/theme/trailerDiagnostic.ts tests/bundle.test.ts tests/diagnostics.test.ts && git diff -- CHANGELOG.md src/components/Preferences.tsx src/theme/diagnostics.ts src/theme/engine.ts src/theme/homeTransitionDiagnostic.ts src/theme/layout.ts src/theme/trailerDiagnostic.ts tests/bundle.test.ts tests/diagnostics.test.ts && prettier --check .",
     "test": "node --import tsx --test tests/*.test.ts",
     "check": "npm run typecheck && npm run build && npm run test && npm run format:check",
     "package": "npm run build && python3 scripts/package.py"

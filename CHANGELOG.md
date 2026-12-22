@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.22-diagnostic.3 — Home script attribution
+
+- Attribute long animation frames to bounded anonymous script categories, invoker types, execution and pause durations. Record expensive Home, detail and Power watcher callbacks during explicit captures. No raw script URLs or names are saved.
+- Add a reversible Static theme CSS diagnostic mode with automatic route/refresh/layout/menu/notification watchers and native palette disabled. Compare this with Normal and fully disabled; not a visual replacement mode.
+- Keep the validated HLTB fix and Normal appearance unchanged.
+
 ## 0.5.22-diagnostic.2 — Stable HLTB artwork candidate
 
 - Keep the HLTB Default row immediately above the dock without changing the artwork height; measure just the row to clear the game logo. Clean layouts and Store remain unchanged.

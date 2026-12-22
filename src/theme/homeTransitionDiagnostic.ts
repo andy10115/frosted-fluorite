@@ -271,7 +271,7 @@ export class HomeTransitionCapture {
     this.snapshot = new HomeSnapshot(roles, this.tokens);
     this.context = context;
     this.stamp = stamp;
-    this.renderTrace = new LifecycleTrace();
+    this.renderTrace = new LifecycleTrace(true);
     this.renderTrace.observe(doc);
     this.record("start", context());
     this.release = observe((path, changed) => {
@@ -406,7 +406,7 @@ export class HomeTransitionCapture {
   }
 
   work(name: string, duration: number): void {
-    if (this.started === undefined || (name !== "refresh" && performance.now() >= this.until))
+    if (this.started === undefined || (name !== "refresh" && name !== "detailRoute" && performance.now() >= this.until))
       return;
     if (name !== "refresh" && duration < 0.5) return;
     this.record("work", { name, duration: round(duration), ...this.context?.() });
@@ -438,15 +438,36 @@ export class HomeTransitionCapture {
     this.stop();
     const report = {
       diagnostic: "Home return and detail geometry",
-      version: "0.5.22-diagnostic.2",
+      version: "0.5.22-diagnostic.3",
       stamp: this.stamp,
       capturedAt: new Date().toISOString(),
       sampleCount: this.sampleCount,
       maxSampleMs: round(this.maxSampleMs),
       dropped: this.dropped,
+      attributionTrimmed: 0,
       rendering: this.rendering,
       events: this.events,
     };
+    // Script attribution is optional detail. Preserve the enabled/disabled
+    // route comparisons by trimming the least significant entries first.
+    if (report.rendering && JSON.stringify(report, null, 2).length > MAX_REPORT_SIZE) {
+      for (const entry of report.rendering.events) {
+        if (entry.topScripts && entry.topScripts.length > 2) {
+          entry.topScripts = entry.topScripts.slice(0, 2);
+          report.attributionTrimmed++;
+        }
+      }
+    }
+    if (report.rendering && JSON.stringify(report, null, 2).length > MAX_REPORT_SIZE) {
+      const ranked = report.rendering.events
+        .filter((entry) => entry.topScripts?.length)
+        .sort((a, b) => (a.duration ?? 0) - (b.duration ?? 0));
+      for (const entry of ranked) {
+        if (JSON.stringify(report, null, 2).length <= MAX_REPORT_SIZE) break;
+        delete entry.topScripts;
+        report.attributionTrimmed++;
+      }
+    }
     while (JSON.stringify(report, null, 2).length > MAX_REPORT_SIZE && report.events.length > 1) {
       report.events.shift();
       report.dropped++;
