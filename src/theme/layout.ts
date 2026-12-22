@@ -177,6 +177,7 @@ export function watchDetails(
     root: HTMLElement;
     cloud: HTMLElement | null;
     hltb: HTMLElement | null;
+    hltbRow: HTMLElement | null;
   };
   let pages: Page[] = [];
   let observed = new Set<Element>();
@@ -202,6 +203,7 @@ export function watchDetails(
   function clearPage(page: Page) {
     page.inner.style.removeProperty("--ff-detail-controls-height");
     page.inner.style.removeProperty("--ff-detail-art-top");
+    page.inner.style.removeProperty("--ff-detail-hltb-height");
   }
   function measure() {
     if (disposed || route === false || !pages.length) return;
@@ -209,29 +211,34 @@ export function watchDetails(
     measureCalls++;
     // Read every independent box first, then write. The observed dock and
     // cloud sizes are independent of the hero's calculated height.
-    const measurements = pages.flatMap(({ inner, overview, art, dock, cloud, hltb }) => {
+    const measurements = pages.flatMap(({ inner, overview, art, dock, cloud, hltb, hltbRow }) => {
       if (!inner.isConnected || !dock.offsetHeight) return [];
       const bottom = Math.max(
         layoutTop(dock) + dock.offsetHeight,
         cloud?.offsetHeight ? layoutTop(cloud) + cloud.offsetHeight : 0,
       );
-      // HLTB's default bar lives BETWEEN Header and AppDetailsOverviewPanel,
-      // not inside the overview. Its in-flow wrapper contributes height even
-      // though the visible bar is offset above the dock by CSS. Clean side
-      // overlays and hidden/no-result bars have zero layout height.
-      const height = Math.round(bottom - layoutTop(overview) + (hltb?.offsetHeight ?? 0));
+      // Reserve only actual in-flow space for unknown or unstyled add-ons.
+      // The verified HLTB default row is an overlay with a zero-height wrapper.
+      // Its measured height clears the logo, never resizes the hero or dock.
+      const flow = hltb?.offsetHeight ?? 0;
+      const row = hltbRow?.offsetHeight ?? 0;
+      const hltbHeight = row > 0 && flow === 0 ? row + 6 : 0;
+      const height = Math.round(bottom - layoutTop(overview) + flow);
       const top = Math.max(0, Math.round(layoutTop(art)));
-      return height > 0 && height < win.innerHeight ? [{ inner, height, top }] : [];
+      return height > 0 && height < win.innerHeight ? [{ inner, height, top, hltbHeight }] : [];
     });
-    for (const { inner, height, top } of measurements) {
+    for (const { inner, height, top, hltbHeight } of measurements) {
       const controls = height + "px",
-        start = top + "px";
+        start = top + "px",
+        clearance = hltbHeight + "px";
       if (
         inner.style.getPropertyValue("--ff-detail-controls-height") !== controls ||
-        inner.style.getPropertyValue("--ff-detail-art-top") !== start
+        inner.style.getPropertyValue("--ff-detail-art-top") !== start ||
+        inner.style.getPropertyValue("--ff-detail-hltb-height") !== clearance
       ) {
         inner.style.setProperty("--ff-detail-controls-height", controls);
         inner.style.setProperty("--ff-detail-art-top", start);
+        inner.style.setProperty("--ff-detail-hltb-height", clearance);
         layoutUpdates++;
       }
     }
@@ -257,7 +264,8 @@ export function watchDetails(
       ) {
         if (sibling.id === "hltb-for-deck") hltb = sibling as HTMLElement;
       }
-      next.push({ inner, header, overview, art, root, dock, cloud, hltb });
+      const hltbRow = hltb?.querySelector<HTMLElement>(":scope > .hltb-info") ?? null;
+      next.push({ inner, header, overview, art, root, dock, cloud, hltb, hltbRow });
     }
     for (const page of pages) if (!next.some((n) => n.inner === page.inner)) clearPage(page);
     const nextObserved = new Set<Element>();
@@ -265,6 +273,7 @@ export function watchDetails(
       nextObserved.add(page.dock);
       if (page.cloud) nextObserved.add(page.cloud);
       if (page.hltb) nextObserved.add(page.hltb);
+      if (page.hltbRow) nextObserved.add(page.hltbRow);
       // Third-party bars inserted before the native dock can affect its
       // untransformed offset without resizing the dock itself. Observe those
       // siblings, not the layout container or hero whose height we control.
@@ -296,8 +305,8 @@ export function watchDetails(
     if (
       records.some(
         (record) =>
-          pages.some(({ root, inner, header, overview }) =>
-            [root, inner, header, overview].some((element) => record.target === element),
+          pages.some(({ root, inner, header, overview, hltb }) =>
+            [root, inner, header, overview, hltb].some((element) => record.target === element),
           ) ||
           [...record.addedNodes, ...record.removedNodes].some(
             (node) =>

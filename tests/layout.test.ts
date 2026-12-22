@@ -165,24 +165,40 @@ test("detail layout observes only independent controls, never moving artwork, an
   assert.deepEqual(targets, new Set([dock, cloud]));
   assert.equal(inner.style.getPropertyValue("--ff-detail-controls-height"), "80px");
   assert.equal(inner.style.getPropertyValue("--ff-detail-art-top"), "40px");
-  // HLTB's wrapper is an InnerContainer sibling, not a child of Overview.
-  // Its default row consumes space; floating Clean modes and hidden rows do not.
+  // An initially empty wrapper must detect the later HLTB row. Its height
+  // clears the logo, but the controls (and thus artwork) stay unchanged.
   const hltb = doc.createElement("div");
   hltb.id = "hltb-for-deck";
-  hltb.innerHTML = '<div class="hltb-info">Times</div>';
-  let hltbHeight = 64;
+  let hltbHeight = 0;
   Object.defineProperty(hltb, "offsetHeight", { get: () => hltbHeight });
   inner.insertBefore(hltb, overview);
   await Promise.resolve();
   assert.deepEqual(targets, new Set([dock, cloud, hltb]));
-  assert.equal(inner.style.getPropertyValue("--ff-detail-controls-height"), "144px");
+  const row = doc.createElement("div");
+  row.className = "hltb-info";
+  let rowHeight = 59;
+  Object.defineProperty(row, "offsetHeight", { get: () => rowHeight });
+  hltb.append(row);
+  await Promise.resolve();
+  assert.deepEqual(targets, new Set([dock, cloud, hltb, row]));
+  assert.equal(inner.style.getPropertyValue("--ff-detail-controls-height"), "80px");
+  assert.equal(inner.style.getPropertyValue("--ff-detail-hltb-height"), "65px");
+  rowHeight = 86;
+  callback();
+  assert.equal(inner.style.getPropertyValue("--ff-detail-controls-height"), "80px");
+  assert.equal(inner.style.getPropertyValue("--ff-detail-hltb-height"), "92px");
+  // Unstyled/unknown in-flow fallback still reserves actual space, rather
+  // than letting the additional controls disappear below the screen.
   hltbHeight = 92;
   callback();
   assert.equal(inner.style.getPropertyValue("--ff-detail-controls-height"), "172px");
-  hltb.firstElementChild!.classList.add("hltb-info-clean");
+  assert.equal(inner.style.getPropertyValue("--ff-detail-hltb-height"), "0px");
   hltbHeight = 0;
+  rowHeight = 0;
+  row.classList.add("hltb-info-clean");
   callback();
   assert.equal(inner.style.getPropertyValue("--ff-detail-controls-height"), "80px");
+  assert.equal(inner.style.getPropertyValue("--ff-detail-hltb-height"), "0px");
   hltb.remove();
   await Promise.resolve();
   assert.deepEqual(targets, new Set([dock, cloud]));
@@ -213,6 +229,7 @@ test("detail layout observes only independent controls, never moving artwork, an
   layout.setRoute(false);
   assert.equal(targets.size, 0);
   assert.equal(inner.style.getPropertyValue("--ff-detail-controls-height"), "");
+  assert.equal(inner.style.getPropertyValue("--ff-detail-hltb-height"), "");
   assert.equal(roots.at(-1)?.length, 0);
   const scans = layout.report().structureScans;
   main.appendChild(doc.createElement("div"));

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.22-diagnostic.2 — Stable HLTB artwork candidate
+
+- Keep the HLTB Default row immediately above the dock without changing the artwork height; measure just the row to clear the game logo. Clean layouts and Store remain unchanged.
+- Include long-frame rendering and style/layout timing in the opt-in Home capture where Steam CEF exposes the API.
+- Experimental build for device validation; no Home visual changes.
+
 ## 0.5.22-diagnostic.1 — Home return and HLTB geometry capture
 
 - Add an explicitly started two-minute capture of native route, carousel focus, anonymous artwork identity, frame gaps, refresh timings and detail geometry. Works with theme enabled or disabled for comparison.

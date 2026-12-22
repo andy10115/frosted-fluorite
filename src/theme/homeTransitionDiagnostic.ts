@@ -1,7 +1,7 @@
 // Opt-in capture of native Home return transitions. No DOM changes, forced
 // focus, computed geometry, persistent polling or raw game/artwork identifiers.
 import { roleSelector, type RoleSelectors } from "./discovery";
-import { routeCategory } from "./diagnostics";
+import { LifecycleTrace, routeCategory } from "./diagnostics";
 import { assetId } from "./trailerDiagnostic";
 
 const CAPTURE_MS = 120_000;
@@ -254,6 +254,8 @@ export class HomeTransitionCapture {
   private sampleCount = 0;
   private maxSampleMs = 0;
   private stamp = "unknown";
+  private renderTrace?: LifecycleTrace;
+  private rendering?: ReturnType<LifecycleTrace["report"]>;
 
   begin(
     doc: Document,
@@ -269,9 +271,12 @@ export class HomeTransitionCapture {
     this.snapshot = new HomeSnapshot(roles, this.tokens);
     this.context = context;
     this.stamp = stamp;
+    this.renderTrace = new LifecycleTrace();
+    this.renderTrace.observe(doc);
     this.record("start", context());
     this.release = observe((path, changed) => {
       const route = routeCategory(path);
+      this.renderTrace?.route(path);
       this.record("route", {
         route,
         game: typeof path === "string" ? this.tokens?.game(path) : null,
@@ -409,6 +414,11 @@ export class HomeTransitionCapture {
 
   private stop(): void {
     this.cancelFrame();
+    if (this.renderTrace) {
+      this.rendering = this.renderTrace.report();
+      this.renderTrace.disconnect();
+      this.renderTrace = undefined;
+    }
     clearTimeout(this.expiry);
     this.expiry = undefined;
     try {
@@ -428,12 +438,13 @@ export class HomeTransitionCapture {
     this.stop();
     const report = {
       diagnostic: "Home return and detail geometry",
-      version: "0.5.22-diagnostic.1",
+      version: "0.5.22-diagnostic.2",
       stamp: this.stamp,
       capturedAt: new Date().toISOString(),
       sampleCount: this.sampleCount,
       maxSampleMs: round(this.maxSampleMs),
       dropped: this.dropped,
+      rendering: this.rendering,
       events: this.events,
     };
     while (JSON.stringify(report, null, 2).length > MAX_REPORT_SIZE && report.events.length > 1) {
@@ -446,6 +457,7 @@ export class HomeTransitionCapture {
   reset(): void {
     this.stop();
     this.events = [];
+    this.rendering = undefined;
     this.dropped = 0;
     this.sampleCount = 0;
     this.maxSampleMs = 0;
