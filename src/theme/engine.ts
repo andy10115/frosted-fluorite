@@ -35,6 +35,7 @@ import { NativePalette } from "./palette";
 import { diagnosticCss, LifecycleTrace, type DiagnosticMode } from "./diagnostics";
 
 import { TrailerCapture } from "./trailerDiagnostic";
+import { HomeTransitionCapture } from "./homeTransitionDiagnostic";
 
 const ROOT_ATTRIBUTE = "data-frosted-fluorite";
 const TOAST_ATTRIBUTE = "data-ff-toast-host";
@@ -156,6 +157,30 @@ export function isGamingMode(target: Window = window): boolean {
 export class ThemeEngine {
   private trace = new LifecycleTrace();
   private trailerCapture = new TrailerCapture();
+  private homeTransition = new HomeTransitionCapture();
+  beginHomeTransition(): boolean {
+    const doc = mainGamepadDocument();
+    if (!doc || !isLiveDocument(doc)) return false;
+    const stamp = steamStamp();
+    const roles = resolveRoles(UI as unknown as Registry, stamp, this.liveModules);
+    this.homeTransition.begin(
+      doc,
+      roles,
+      stamp,
+      () => ({ enabled: this.appliedSettings.enabled, mode: this.diagnosticMode }),
+      (callback) => {
+        // A separate opt-in subscription remains alive when the theme is off.
+        const observer = new MainRouteObserver(callback);
+        observer.sync(doc);
+        return () => observer.dispose();
+      },
+    );
+    return true;
+  }
+  finishHomeTransition() {
+    return this.homeTransition.finish();
+  }
+
   beginTrailerCapture(): void {
     this.trailerCapture.begin();
   }
@@ -262,6 +287,7 @@ export class ThemeEngine {
       return run();
     } finally {
       const elapsed = performance.now() - start;
+      this.homeTransition.work(phase, elapsed);
       const stats = this.phases[phase];
       stats.calls++;
       stats.lastMs = elapsed;
@@ -347,11 +373,12 @@ export class ThemeEngine {
     clearTimeout(this.scheduledRefresh);
     this.scheduledRefresh = undefined;
     // Constant-size diagnostics; no continuous logging or frame polling.
+    const started = performance.now();
     if (!this.appliedSettings.enabled) {
       this.refreshTheme();
+      this.homeTransition.work("refresh", performance.now() - started);
       return;
     }
-    const started = performance.now();
     try {
       this.refreshTheme();
       this.lastFullRefresh = Date.now();
@@ -370,6 +397,7 @@ export class ThemeEngine {
       }
     } finally {
       const elapsed = performance.now() - started;
+      this.homeTransition.work("refresh", elapsed);
       this.refreshCount++;
       this.lastRefreshMs = elapsed;
       this.totalRefreshMs += elapsed;
@@ -795,7 +823,7 @@ export class ThemeEngine {
       roles[key] = { mapped: resolved.length, legacy: fallback.length, present };
     }
     return {
-      version: "0.5.21",
+      version: "0.5.22-diagnostic.1",
       capturedAt: new Date().toISOString(),
       stamp: steamStamp(),
       documents: this.documents.size,
@@ -898,6 +926,7 @@ export class ThemeEngine {
     this.trace.disconnect();
     this.trace = new LifecycleTrace();
     this.trailerCapture.reset();
+    this.homeTransition.reset();
     this.diagnosticMode = "normal";
   }
 }

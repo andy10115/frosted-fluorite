@@ -43,7 +43,7 @@ function appId(value?: string): number | undefined {
 }
 
 // The same asset URL shapes used by TrailerHero; compare IDs transiently.
-function assetId(value: string): number | undefined {
+export function assetId(value: string): number | undefined {
   const route = routeId(value);
   if (route) return route;
   const patterns = [
@@ -307,7 +307,7 @@ export class TrailerCapture {
   finish() {
     const report = {
       diagnostic: "TrailerHero compatibility",
-      version: "0.5.21",
+      version: "0.5.22-diagnostic.1",
       capturedAt: new Date().toISOString(),
       samples: this.samples.map(({ sample }) => sample),
     };

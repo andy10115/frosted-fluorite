@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.22-diagnostic.1 — Home return and HLTB geometry capture
+
+- Add an explicitly started two-minute capture of native route, carousel focus, anonymous artwork identity, frame gaps, refresh timings and detail geometry. Works with theme enabled or disabled for comparison.
+- Detail samples capture HLTB Default/Clean mode and observed artwork, wrapper and dock size; no geometry is forced and no game IDs or artwork URLs are exported.
+- Keep 0.5.21 appearance, settings and performance behavior unchanged outside a capture.
+
 ## 0.5.21 — Performance and lifecycle
 
 - Preserve native frost, animations, layouts, compatibility styling, and saved defaults.

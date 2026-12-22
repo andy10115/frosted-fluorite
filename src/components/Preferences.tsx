@@ -233,6 +233,7 @@ function Advanced() {
   const [mode, setMode] = useState(() => engine.getDiagnosticMode());
   const [message, setMessage] = useState("");
   const [trailerMessage, setTrailerMessage] = useState("");
+  const [homeMessage, setHomeMessage] = useState("");
   return (
     <>
       <PanelSection title="Session coverage">
@@ -278,6 +279,46 @@ function Advanced() {
             filters. Compare appearance and navigation; other modes may temporarily alter coverage.
           </small>
         </PanelSectionRow>
+      </PanelSection>
+      <PanelSection title="Home transition investigation">
+        <PanelSectionRow>
+          <small>
+            Start once, close this menu and reproduce the flash twice. Disable the theme and
+            repeat with native Big Art Mode on, then return here and save within two minutes.
+            To investigate HLTB, capture a detail visit in Default and Clean modes. No game
+            names, IDs, or artwork URLs are saved.
+          </small>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem
+            onClick={() => {
+              setHomeMessage(
+                engine.beginHomeTransition()
+                  ? "Capture started. Close the menu and reproduce."
+                  : "Could not find Steam's main window.",
+              );
+            }}
+          >
+            Start Home transition capture
+          </ButtonItem>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem
+            onClick={() => {
+              const next = engine.finishHomeTransition();
+              void saveDiagnostics(next)
+                .then((path) => setHomeMessage(`Saved ${next.events.length} events: ${path}`))
+                .catch(() => setHomeMessage("Could not save Home transition capture"));
+            }}
+          >
+            Save Home transition capture
+          </ButtonItem>
+        </PanelSectionRow>
+        {homeMessage && (
+          <PanelSectionRow>
+            <small>{homeMessage}</small>
+          </PanelSectionRow>
+        )}
       </PanelSection>
       <PanelSection title="TrailerHero investigation">
         <PanelSectionRow>
@@ -446,7 +487,7 @@ export function Preferences() {
         />
         <PanelSectionRow>
           <div ref={panel}>
-            <small>{status} · 0.5.21</small>
+            <small>{status} · 0.5.22-diagnostic.1</small>
           </div>
         </PanelSectionRow>
         <SectionLink onClick={() => setPage("home")}>Home and carousel</SectionLink>

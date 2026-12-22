@@ -557,7 +557,7 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
       reset("Save compatibility report").click();
       await Promise.resolve();
     });
-    assert.equal(diagnostics.version, "0.5.21");
+    assert.equal(diagnostics.version, "0.5.22-diagnostic.1");
     assert.ok(diagnostics.targets.every((target: any) => target.domElements > 0));
     assert.ok(diagnostics.targets.every((target: any) => target.themeCssChars > 0));
     assert.equal(diagnostics.documents, 2); // Menu has not reopened since reset.
@@ -711,6 +711,39 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
     );
     assert.ok(diagnostics.targets.some((target: any) => target.powerWatcher));
     assert.equal(JSON.stringify(persisted), settingsSnapshot);
+    await act(async () => {
+      reset("Start Home transition capture").click();
+    });
+    assert.equal(routeListeners.size, 4);
+    navigate("/library/app/7654321");
+    await new Promise((resolve) => realSetTimeout(resolve, 50));
+    navigate("/library/home");
+    await new Promise((resolve) => realSetTimeout(resolve, 50));
+    await act(async () => {
+      reset("Back to Frosted Fluorite").click();
+    });
+    await act(async () => {
+      checkbox().click();
+    });
+    assert.equal(routeListeners.size, 1, "capture survives disabling theme");
+    navigate("/library/app/7654321");
+    await new Promise((resolve) => realSetTimeout(resolve, 50));
+    navigate("/library/home");
+    await new Promise((resolve) => realSetTimeout(resolve, 50));
+    await act(async () => {
+      reset("Advanced and compatibility").click();
+    });
+    await act(async () => {
+      reset("Save Home transition capture").click();
+      await Promise.resolve();
+    });
+    assert.equal(diagnostics.diagnostic, "Home return and detail geometry");
+    assert.ok(diagnostics.events.some((event: any) => event.event === "route" && event.enabled));
+    assert.ok(diagnostics.events.some((event: any) => event.event === "route" && !event.enabled));
+    assert.ok(diagnostics.events.some((event: any) => event.event === "frame"));
+    assert.ok(diagnostics.events.some((event: any) => event.event === "detail"));
+    assert.doesNotMatch(JSON.stringify(diagnostics), /7654321/);
+    assert.equal(routeListeners.size, 0, "capture unsubscribes on save");
     await act(async () => {
       mount.unmount();
       settingsRoot.unmount();
