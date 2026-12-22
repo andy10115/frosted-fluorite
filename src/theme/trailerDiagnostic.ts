@@ -307,7 +307,7 @@ export class TrailerCapture {
   finish() {
     const report = {
       diagnostic: "TrailerHero compatibility",
-      version: "0.5.22-rc.2",
+      version: "0.5.22",
       capturedAt: new Date().toISOString(),
       samples: this.samples.map(({ sample }) => sample),
     };

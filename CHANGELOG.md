@@ -1,41 +1,13 @@
 # Changelog
 
-## 0.5.22-rc.2 — Home backdrop handoff polish
+## 0.5.22 — 2026-12-22 (Performance and visual polish)
 
-- Once Steam restores the loaded selected backdrop, suppress the redundant crossfade of two differently framed copies. Temporarily settle the incoming native image and its dedicated wrappers; hide only the outgoing substituted image. Normal carousel animation, page fade, native masks and layout remain unchanged.
-- Reserve the Default-mode HLTB logo clearance from the previously measured row while the next game loads. A first hidden Default row uses an estimate until it can be measured; Clean mode and absent HLTB keep their normal placement. Do not change hidden row visibility or artwork/dock geometry.
-- Retain the rc.1 continuity guard, stable HLTB artwork layout and earlier performance changes.
-
-## 0.5.22-rc.1 — Home backdrop continuity
-
-- During a native Home return from a non-first game, paint the previously visible hero source in the temporary first-game image while Steam restores focus. The image element, native transitions, carousel, input, layout and masks remain native. The override ends on a different selection, navigation, native image replacement or a two-second fail-open deadline.
-- The guard is active only in Normal mode with Home enabled, and performs no idle polling. Preserve the performance changes and stable HLTB layout from the earlier candidates.
-
-## 0.5.22-diagnostic.3 — Home script attribution
-
-- Attribute long animation frames to bounded anonymous script categories, invoker types, execution and pause durations. Record expensive Home, detail and Power watcher callbacks during explicit captures. No raw script URLs or names are saved.
-- Add a reversible Static theme CSS diagnostic mode with automatic route/refresh/layout/menu/notification watchers and native palette disabled. Compare this with Normal and fully disabled; not a visual replacement mode.
-- Keep the validated HLTB fix and Normal appearance unchanged.
-
-## 0.5.22-diagnostic.2 — Stable HLTB artwork candidate
-
-- Keep the HLTB Default row immediately above the dock without changing the artwork height; measure just the row to clear the game logo. Clean layouts and Store remain unchanged.
-- Include long-frame rendering and style/layout timing in the opt-in Home capture where Steam CEF exposes the API.
-- Experimental build for device validation; no Home visual changes.
-
-## 0.5.22-diagnostic.1 — Home return and HLTB geometry capture
-
-- Add an explicitly started two-minute capture of native route, carousel focus, anonymous artwork identity, frame gaps, refresh timings and detail geometry. Works with theme enabled or disabled for comparison.
-- Detail samples capture HLTB Default/Clean mode and observed artwork, wrapper and dock size; no geometry is forced and no game IDs or artwork URLs are exported.
-- Keep 0.5.21 appearance, settings and performance behavior unchanged outside a capture.
-
-## 0.5.21 — Performance and lifecycle
-
-- Preserve native frost, animations, layouts, compatibility styling, and saved defaults.
-- Cache rejected inline palette sheets by rule identity, with periodic revalidation for in-place edits.
-- Coalesce continuous settings controls after 150 ms while keeping toggles and native restoration immediate; new documents use the last applied appearance until a slider settles.
-- Refresh on route, browser-view, and stylesheet changes. Check for missing or changed windows and stylesheet identities every 2.5 seconds without rebuilding the theme when healthy; retain a 30-second full fallback.
-- Add bounded health-check timings/counters and a session-only previous full-refresh diagnostic mode for safe comparison. TrailerHero captures retain the previous sampling cadence.
+- Refresh on route, browser-view, and stylesheet changes instead of rebuilding the theme continuously. Use a lightweight 2.5-second health check and a 30-second full safety net.
+- Cache rejected inline palette sheets by rule identity, periodically revalidating in-place edits. Coalesce continuous slider updates after 150 ms; toggles and native restoration stay immediate.
+- Keep the selected game's Home backdrop visible when returning from game details. Suppress the redundant crossfade between incorrectly framed copies while Steam restores focus; preserve normal carousel animations, page fades, masks, input and layout.
+- Keep HLTB Default artwork and action dock geometry stable. Reserve the logo clearance from the previous measured row while stats load; use a provisional height on the first hidden Default row. Clean layouts and Store behavior remain unchanged.
+- Add opt-in, bounded Home transition and HLTB geometry captures, including rendering and anonymous script timings where supported. Diagnostic modes remain session-only and Normal is the default.
+- Preserve existing frost, appearance settings, saved defaults and TrailerHero compatibility.
 
 ## 0.5.20 — 2026-12-20 (DeckyHub compatibility)
 
