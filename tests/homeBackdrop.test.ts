@@ -7,6 +7,8 @@ import { HomeBackdrop } from "../src/theme/homeBackdrop";
 const first = "https://fixture.invalid/steam/apps/111/library_hero.jpg";
 const selected = "https://fixture.invalid/custom/selected.jpg";
 const marker = "data-ff-home-return-art";
+const outgoing = "data-ff-home-return-outgoing";
+const still = "data-ff-home-return-still";
 
 function fixture() {
   const dom = new JSDOM("<main></main>");
@@ -59,10 +61,16 @@ test("Home return paints the held custom hero, without rewriting src or forcing 
     await Promise.resolve();
     assert.ok(image.hasAttribute(marker), "Wrong outgoing artwork remains held through crossfade");
     assert.ok(!preload.hasAttribute(marker));
+    assert.ok(image.hasAttribute(outgoing), "Hide the redundant outgoing copy");
+    assert.ok(preload.hasAttribute(still), "Settle the real, now-ready incoming art");
+    assert.ok(!preload.parentElement!.hasAttribute(still), "Do not touch the shared hero");
     image.remove();
     await Promise.resolve();
     assert.equal(image.hasAttribute(marker), false);
+    assert.ok(!image.hasAttribute(outgoing));
     assert.ok(!main.querySelector(`[${marker}]`));
+    await new Promise<void>((resolve) => doc.defaultView!.setTimeout(resolve, 450));
+    assert.ok(!preload.hasAttribute(still));
   } finally {
     close();
   }
@@ -98,6 +106,53 @@ test("entering the first game or leaving to an unrelated route does not hold any
     main.innerHTML = "";
     await back();
     assert.equal(doc.querySelector(`[${marker}]`), null);
+  } finally {
+    close();
+  }
+});
+
+test("handoff settles a dedicated native wrapper and releases immediately on new focus", async () => {
+  const { doc, depart, back, close } = fixture();
+  try {
+    depart();
+    await back();
+    const wrong = doc.querySelector<HTMLImageElement>("#active")!;
+    const right = doc.querySelector<HTMLImageElement>("#preload")!;
+    const hero = wrong.parentElement!;
+    const wrapper = doc.createElement("div");
+    hero.prepend(wrapper);
+    wrapper.append(right);
+    doc.querySelector('[data-appid="222"]')!.classList.add("gpfocus");
+    await Promise.resolve();
+    assert.ok(right.hasAttribute(still));
+    assert.ok(wrapper.hasAttribute(still));
+    assert.ok(!hero.hasAttribute(still));
+    assert.ok(wrong.hasAttribute(outgoing));
+    doc.querySelector('[data-appid="222"]')!.classList.remove("gpfocus");
+    doc.querySelector('[data-appid="333"]')!.classList.add("gpfocus");
+    await Promise.resolve();
+    assert.ok(!doc.querySelector(`[${still}],[${outgoing}],[${marker}]`));
+  } finally {
+    close();
+  }
+});
+
+test("when Steam reuses the held image, the loaded correct art never hides itself", async () => {
+  const { doc, depart, back, close } = fixture();
+  try {
+    depart();
+    await back();
+    const image = doc.querySelector<HTMLImageElement>("#active")!;
+    image.src = selected;
+    // A native img request can lag behind the src update.
+    Object.defineProperty(image, "currentSrc", { value: first, configurable: true });
+    await Promise.resolve();
+    assert.ok(image.hasAttribute(marker));
+    Object.defineProperty(image, "currentSrc", { value: selected });
+    image.dispatchEvent(new doc.defaultView!.Event("load"));
+    assert.ok(!image.hasAttribute(marker));
+    assert.ok(!image.hasAttribute(outgoing));
+    assert.ok(image.hasAttribute(still));
   } finally {
     close();
   }

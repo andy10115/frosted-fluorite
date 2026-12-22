@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.22-rc.2 — Home backdrop handoff polish
+
+- Once Steam restores the loaded selected backdrop, suppress the redundant crossfade of two differently framed copies. Temporarily settle the incoming native image and its dedicated wrappers; hide only the outgoing substituted image. Normal carousel animation, page fade, native masks and layout remain unchanged.
+- Reserve the Default-mode HLTB logo clearance from the previously measured row while the next game loads. A first hidden Default row uses an estimate until it can be measured; Clean mode and absent HLTB keep their normal placement. Do not change hidden row visibility or artwork/dock geometry.
+- Retain the rc.1 continuity guard, stable HLTB artwork layout and earlier performance changes.
+
 ## 0.5.22-rc.1 — Home backdrop continuity
 
 - During a native Home return from a non-first game, paint the previously visible hero source in the temporary first-game image while Steam restores focus. The image element, native transitions, carousel, input, layout and masks remain native. The override ends on a different selection, navigation, native image replacement or a two-second fail-open deadline.

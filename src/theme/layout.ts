@@ -187,6 +187,13 @@ export function watchDetails(
     hltbRow: HTMLElement | null;
   };
   let pages: Page[] = [];
+  // HLTB mounts an initially hidden row while it fetches stats and hydrates
+  // the layout preference. Remember only the last confirmed Default mode and
+  // its measured logo clearance in this document/viewport; never read plugin
+  // storage or make a hidden plugin row focusable.
+  let hltbDefaultKnown = false;
+  let hltbClearance: { width: number; height: number; scale: number; pixels: number } | undefined;
+  const hltbModeObserver = new win.MutationObserver(() => measure());
   let observed = new Set<Element>();
   let route: boolean | undefined;
   let observing = false;
@@ -229,7 +236,37 @@ export function watchDetails(
       // Its measured height clears the logo, never resizes the hero or dock.
       const flow = hltb?.offsetHeight ?? 0;
       const row = hltbRow?.offsetHeight ?? 0;
-      const hltbHeight = row > 0 && flow === 0 ? row + 6 : 0;
+      const defaultMode = hltbRow?.matches(
+        ".hltb-info:not(.hltb-info-clean,.hltb-info-clean-default)",
+      );
+      const pendingMode = hltbRow?.classList.contains("hltb-info-absolute");
+      if (defaultMode) hltbDefaultKnown = true;
+      else if (hltbRow?.matches(".hltb-info-clean,.hltb-info-clean-default")) {
+        hltbDefaultKnown = false;
+        hltbClearance = undefined;
+      }
+      const width = win.innerWidth;
+      const viewportHeight = win.innerHeight;
+      const scale = Math.min(
+        1.5,
+        Math.max(0.75, Number(hltbRow?.style.getPropertyValue("--hltb-text-scale")) || (pendingMode ? hltbClearance?.scale : 1) || 1),
+      );
+      let hltbHeight = 0;
+      if (flow === 0 && (defaultMode || (pendingMode && hltbDefaultKnown))) {
+        if (defaultMode && row > 0) {
+          hltbHeight = row + 6;
+          hltbClearance = { width, height: viewportHeight, scale, pixels: hltbHeight };
+        } else {
+          const known = hltbClearance;
+          // Exact last height when the display and text scale are unchanged.
+          // For the first hidden Default row, approximate the two native text
+          // lines, padding and border until the independent row can be measured.
+          hltbHeight =
+            known?.width === width && known.height === viewportHeight && known.scale === scale
+              ? known.pixels
+              : Math.round(28 + 31.2 * scale);
+        }
+      }
       const height = Math.round(bottom - layoutTop(overview) + flow);
       const top = Math.max(0, Math.round(layoutTop(art)));
       return height > 0 && height < win.innerHeight ? [{ inner, height, top, hltbHeight }] : [];
@@ -274,7 +311,7 @@ export function watchDetails(
       ) {
         if (sibling.id === "hltb-for-deck") hltb = sibling as HTMLElement;
       }
-      const hltbRow = hltb?.querySelector<HTMLElement>(":scope > .hltb-info") ?? null;
+      const hltbRow = hltb?.querySelector<HTMLElement>(":scope > :is(.hltb-info,.hltb-info-absolute)") ?? null;
       next.push({ inner, header, overview, art, root, dock, cloud, hltb, hltbRow });
     }
     for (const page of pages) if (!next.some((n) => n.inner === page.inner)) clearPage(page);
@@ -306,6 +343,11 @@ export function watchDetails(
     const oldRoots = pages.map((p) => p.root);
     const roots = next.map((p) => p.root);
     pages = next;
+    hltbModeObserver.disconnect();
+    for (const page of pages) {
+      if (page.hltb) hltbModeObserver.observe(page.hltb, { attributes: true, attributeFilter: ["style", "hidden"] });
+      if (page.hltbRow) hltbModeObserver.observe(page.hltbRow, { attributes: true, attributeFilter: ["class", "style"] });
+    }
     if (oldRoots.length !== roots.length || roots.some((r, i) => r !== oldRoots[i])) onRoots(roots);
     measure();
     work("detailStructureScan", performance.now() - started);
@@ -331,6 +373,7 @@ export function watchDetails(
   });
   function stopPageWork() {
     mutation.disconnect();
+    hltbModeObserver.disconnect();
     win.removeEventListener("resize", measure);
     observing = false;
     for (const el of observed) resize?.unobserve(el);

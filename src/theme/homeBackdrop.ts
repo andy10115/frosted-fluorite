@@ -4,7 +4,12 @@ import { assetId } from "./trailerDiagnostic";
 
 const marker = "data-ff-home-return-art";
 const property = "--ff-home-return-art";
+const outgoingMarker = "data-ff-home-return-outgoing";
+const stillMarker = "data-ff-home-return-still";
 const RETURN_LIMIT_MS = 2000;
+// Keep the native animation timeline alive but at its end during replacement.
+// Release only after the short native crossfade interval, or immediately on input.
+const HANDOFF_MS = 400;
 
 type Selection = { index: number; game: number | undefined };
 type Departure = { selection: Selection; source: string; path: unknown };
@@ -36,8 +41,9 @@ function gameFor(card: Element): number | undefined {
 /**
  * Steam mounts the first game's hero before restoring the selected card when
  * returning from details. On that one transition, let the native image paint
- * the previously displayed source instead. Its src, class, transitions, masks,
- * position and React ownership remain native. No new artwork layer, focus
+ * the previously displayed source instead. Once Steam has the loaded correct art,
+ * settle that one handoff without crossfading two differently framed copies.
+ * Its src, class, masks, layout and React ownership remain native. No new artwork layer, focus
  * change, synchronous layout read, or idle polling.
  */
 export class HomeBackdrop {
@@ -52,6 +58,11 @@ export class HomeBackdrop {
   private timeout?: number;
   private held = new Map<HTMLImageElement, string>();
   private restored = false;
+  private patched = false;
+  private handoff?: HTMLImageElement;
+  private handoffTimeout?: number;
+  private handoffReady = false;
+  private still = new Set<Element>();
   private readonly onLoad = () => this.sync();
 
   constructor(
@@ -144,8 +155,46 @@ export class HomeBackdrop {
 
   private release(image: HTMLImageElement): void {
     image.removeAttribute(marker);
+    image.removeAttribute(outgoingMarker);
     image.style.removeProperty(property);
     this.held.delete(image);
+  }
+
+  private clearHandoff(): void {
+    if (this.handoffTimeout !== undefined)
+      this.doc.defaultView?.clearTimeout(this.handoffTimeout);
+    this.handoffTimeout = undefined;
+    this.handoff = undefined;
+    this.handoffReady = false;
+    for (const element of this.still) element.removeAttribute(stillMarker);
+    this.still.clear();
+  }
+
+  private settle(active: HTMLImageElement, images: HTMLImageElement[], root: Element): void {
+    if (this.handoff !== active) {
+      this.clearHandoff();
+      this.handoff = active;
+      const hero = active.closest(this.hero);
+      // Native clients may animate a dedicated image wrapper instead of the
+      // image itself. Stop at the first shared wrapper, never animate the
+      // entire Home hero, route, its masks, or the carousel.
+      for (
+        let node: Element | null = active;
+        node && node !== hero && node !== root;
+        node = node.parentElement
+      ) {
+        if (images.some((image) => image !== active && node!.contains(image))) break;
+        node.setAttribute(stillMarker, "");
+        this.still.add(node);
+      }
+      this.handoffTimeout = this.doc.defaultView?.setTimeout(() => {
+        this.handoffReady = true;
+        this.sync();
+      }, HANDOFF_MS);
+    }
+    // The outgoing element still has our selected source, but it is a
+    // different crop/scale. Never composite it with the now-ready native one.
+    for (const image of this.held.keys()) image.setAttribute(outgoingMarker, "");
   }
 
   private sync(): void {
@@ -190,15 +239,29 @@ export class HomeBackdrop {
       active.naturalWidth
     ) {
       if (selection) this.restored = true;
-      // Any wrong outgoing layer stays patched through Steam's own crossfade.
-      if (this.restored && !this.held.size) this.finish();
+      // Steam can reuse an img and change src before that request finishes.
+      // Once the same node really loads the selected art, it is incoming,
+      // not an outgoing layer, even if it was temporarily held.
+      if (this.held.has(active)) this.release(active);
+      if (this.patched) this.settle(active, images, root);
+      if (this.restored && !this.held.size && (!this.handoff || this.handoffReady))
+        this.finish();
       return;
+    }
+    if (this.handoff && this.restored) {
+      this.finish();
+      return;
+    }
+    if (this.handoff) {
+      this.clearHandoff();
+      for (const image of this.held.keys()) image.removeAttribute(outgoingMarker);
     }
     if (this.restored || !source) return;
     // Use the same native replaced element rather than hiding it or making
     // an overlay with guessed geometry. CSS content is paint-only ownership;
     // do not rewrite src (which React and Steam use to track image loading).
     if (!this.held.has(active)) {
+      this.patched = true;
       this.held.set(active, source);
       active.style.setProperty(property, `url(${JSON.stringify(this.departure.source)})`);
       active.setAttribute(marker, "");
@@ -208,6 +271,8 @@ export class HomeBackdrop {
   private stopReturn(): void {
     this.returning = false;
     this.restored = false;
+    this.patched = false;
+    this.clearHandoff();
     this.observer?.disconnect();
     this.doc.removeEventListener("load", this.onLoad, true);
     this.observer = undefined;

@@ -341,6 +341,10 @@ export function detailAndLaunchCss(
         "--ff-hltb-clearance:var(--ff-detail-hltb-height,0px);",
       );
       css += rule(
+        `${clean}:has(> ${header} ~ #hltb-for-deck > .hltb-info-absolute):has(> #hltb-for-deck ~ ${overview})`,
+        "--ff-hltb-clearance:var(--ff-detail-hltb-height,0px);",
+      );
+      css += rule(
         hltbRoot,
         "position:relative!important;z-index:2;height:0!important;min-height:0!important;max-height:0!important;padding-block:0!important;margin-block:0!important;overflow:visible!important;",
       );

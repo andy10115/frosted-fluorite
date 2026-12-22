@@ -187,6 +187,21 @@ test("detail layout observes only independent controls, never moving artwork, an
   callback();
   assert.equal(inner.style.getPropertyValue("--ff-detail-controls-height"), "80px");
   assert.equal(inner.style.getPropertyValue("--ff-detail-hltb-height"), "92px");
+  // The next game opens while HLTB is hidden and its layout preference is
+  // hydrating. Keep the observed clearance even before stats are visible.
+  layout.setRoute(false);
+  rowHeight = 0;
+  row.className = "hltb-info-absolute";
+  hltb.style.display = "none";
+  layout.setRoute(true);
+  assert.equal(inner.style.getPropertyValue("--ff-detail-hltb-height"), "92px");
+  row.className = "hltb-info";
+  await Promise.resolve();
+  assert.equal(inner.style.getPropertyValue("--ff-detail-hltb-height"), "92px");
+  rowHeight = 86;
+  hltb.style.display = "block";
+  callback();
+  assert.equal(inner.style.getPropertyValue("--ff-detail-hltb-height"), "92px");
   // Unstyled/unknown in-flow fallback still reserves actual space, rather
   // than letting the additional controls disappear below the screen.
   hltbHeight = 92;

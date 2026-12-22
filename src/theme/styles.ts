@@ -131,7 +131,9 @@ export function nativeCss(
     card = select("nativeCard");
   if (settings.home && select("homeRoot")) {
     const root = `${SCOPE} ${home}`;
-    css += `${root} img[data-ff-home-return-art]{content:var(--ff-home-return-art)!important;}`;
+    css += `${root} img[data-ff-home-return-art]{content:var(--ff-home-return-art)!important;}
+    ${root} [data-ff-home-return-still]{transition:none!important;animation-duration:0s!important;animation-delay:0s!important;}
+    ${root} img[data-ff-home-return-outgoing]{visibility:hidden!important;opacity:0!important;transition:none!important;}`;
     const scroll = select("homeScroll"),
       host = select("homeRecentHost"),
       recent = select("recent");
