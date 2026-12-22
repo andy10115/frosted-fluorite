@@ -283,10 +283,10 @@ function Advanced() {
       <PanelSection title="Home transition investigation">
         <PanelSectionRow>
           <small>
-            Start once, close this menu and reproduce the flash twice. Disable the theme and
-            repeat with native Big Art Mode on, then return here and save within two minutes.
-            To investigate HLTB, capture a detail visit in Default and Clean modes. No game
-            names, IDs, or artwork URLs are saved.
+            Start once, close this menu and reproduce the flash twice. Disable the theme and repeat
+            with native Big Art Mode on, then return here and save within two minutes. To
+            investigate HLTB, capture a detail visit in Default and Clean modes. No game names, IDs,
+            or artwork URLs are saved.
           </small>
         </PanelSectionRow>
         <PanelSectionRow>

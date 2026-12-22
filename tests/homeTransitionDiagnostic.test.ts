@@ -34,7 +34,8 @@ test("Home capture distinguishes initial artwork from restored selection without
 });
 
 test("detail capture identifies HLTB modes and measures only through external resize targets", () => {
-  const dom = new JSDOM(`<div class="aqfOaplliDM-" style="--ff-detail-controls-height:144px;--ff-detail-art-top:40px">
+  const dom =
+    new JSDOM(`<div class="aqfOaplliDM-" style="--ff-detail-controls-height:144px;--ff-detail-art-top:40px">
     <div class="tBc3IiNaaho-"><div class="i9KcRmbfbvg-" id="art"></div></div>
     <div id="hltb-for-deck"><div class="hltb-info" id="hltb"></div></div>
     <div class="tDK2Pg6-zpk-"><div class="XzQVNZx-stM-" id="dock"></div></div></div>`);

@@ -112,7 +112,8 @@ export class HomeSnapshot {
   read(doc: Document) {
     const roots = this.rootSelector ? doc.querySelectorAll(this.rootSelector) : [];
     const root = roots[0] ?? null;
-    const carousel = root && this.carouselSelector ? root.querySelector(this.carouselSelector) : null;
+    const carousel =
+      root && this.carouselSelector ? root.querySelector(this.carouselSelector) : null;
     const cards =
       carousel && this.cardSelector
         ? Array.from(carousel.querySelectorAll(this.cardSelector))
@@ -125,13 +126,15 @@ export class HomeSnapshot {
     const active = cards.findIndex(
       (card) => card.matches(".gpfocus") || !!card.querySelector(".gpfocus"),
     );
-    const within = cards.findIndex((card) => card.matches(".gpfocuswithin") ||
-      !!card.querySelector(".gpfocuswithin"));
+    const within = cards.findIndex(
+      (card) => card.matches(".gpfocuswithin") || !!card.querySelector(".gpfocuswithin"),
+    );
     const domFocus = cards.findIndex((card) => card.contains(doc.activeElement));
     const selected = active >= 0 ? active : within >= 0 ? within : domFocus;
-    const heroes = root && this.heroSelector
-      ? Array.from(root.querySelectorAll(this.heroSelector)).slice(0, 4)
-      : [];
+    const heroes =
+      root && this.heroSelector
+        ? Array.from(root.querySelectorAll(this.heroSelector)).slice(0, 4)
+        : [];
     const inlineOpacity = (element: Element) => {
       const value = (element as HTMLElement).style?.opacity;
       return value && Number.isFinite(Number(value)) ? Number(value) : null;
@@ -182,7 +185,8 @@ export class HomeSnapshot {
         node: this.node(element),
         appearance: this.tokens.token("class", element.getAttribute("class") ?? ""),
         opacity: inlineOpacity(element),
-        hidden: element.hasAttribute("hidden") || (element as HTMLElement).style?.display === "none",
+        hidden:
+          element.hasAttribute("hidden") || (element as HTMLElement).style?.display === "none",
       })),
       assets,
       ring: this.node(ring),
@@ -227,7 +231,6 @@ export class HomeSnapshot {
       targets,
     };
   }
-
 }
 
 export class HomeTransitionCapture {
