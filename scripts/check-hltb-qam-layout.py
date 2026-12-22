@@ -71,6 +71,7 @@ qam = """<div class="QC-urYkMmYw-">
 measure = """() => {const get=id=>document.getElementById(id)?.getBoundingClientRect().toJSON();
 return {dock:get('dock'),foot:get('foot'),art:get('art'),bar:get('bar'),wrapper:get('hltb-for-deck'),
 height:parseFloat(document.querySelector('#inner').style.getPropertyValue('--ff-detail-controls-height')),
+clearance:parseFloat(getComputedStyle(document.querySelector('#inner')).getPropertyValue('--ff-hltb-clearance')) || 0,
 updates:window.layout.report().layoutUpdates,targets:window.layout.report().resizeTargets}}"""
 def load(page, content):
     page.set_content(f'<!doctype html><html data-frosted-fluorite><head><style>{native}</style></head><body>{content}</body></html>')
@@ -109,15 +110,19 @@ with sync_playwright() as p:
             overlap = h*.06
             expected = 40 + min(h*.96, max(h*.28, h-40-max(8,h*.012)-40-r['height']+overlap)) - overlap + r['height']
             assert abs(r['dock']['bottom']-expected) <= 2, (w,h,mode,r,expected)
+            if mode == 'absent':
+                baseline = r
+            assert abs(r['art']['height'] - baseline['art']['height']) < 1, (w,h,mode,r,baseline)
+            assert abs(r['dock']['bottom'] - baseline['dock']['bottom']) < 1, (w,h,mode,r,baseline)
+            assert abs(r['height'] - 90) <= 2, (w,h,mode,r)
             if mode in ('default','large'):
-                assert r['bar']['bottom'] <= r['dock']['top'] + 1, (w,h,mode,r)
-                assert r['wrapper']['height'] > 0 and r['height'] > 90, (w,h,mode,r)
-                assert r['targets'] == 2, (w,h,mode,r)
+                assert abs(r['bar']['bottom'] - r['dock']['top'] + 6) <= 1, (w,h,mode,r)
+                assert r['wrapper']['height'] == 0, (w,h,mode,r)
+                assert abs(r['clearance'] - r['bar']['height'] - 6) <= 1, (w,h,mode,r)
+                assert r['targets'] == 3, (w,h,mode,r)
                 assert page.locator("#details").is_visible()
-            elif mode == 'clean':
-                assert r['wrapper']['height'] == 0 and abs(r['height'] - 90) <= 2, (w,h,mode,r)
             else:
-                assert abs(r['height'] - 90) <= 2, (w,h,mode,r)
+                assert not r['clearance'], (w,h,mode,r)
             settle(page)
             assert page.evaluate(measure)['updates'] == r['updates'], (w,h,mode,'geometry feedback')
             count += 1
