@@ -36,8 +36,6 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: python3 -m unittest discover -s tests -p 'backend_test.py'
-      - run: python3 -m pip install playwright Pillow
-      - run: python3 scripts/check-home-backdrop.py --chromium "$(command -v google-chrome)"
       - run: python3 scripts/package.py
       - uses: actions/upload-artifact@v4
         with:

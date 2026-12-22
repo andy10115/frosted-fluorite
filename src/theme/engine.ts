@@ -585,7 +585,9 @@ export class ThemeEngine {
           state.stopHome?.();
           state.homeBackdrop?.dispose();
           state.homeBackdrop =
-            home && this.diagnosticMode === "normal" ? new HomeBackdrop(doc, this.roles) : undefined;
+            home && this.diagnosticMode === "normal"
+              ? new HomeBackdrop(doc, this.roles)
+              : undefined;
           state.homeBackdrop?.onRoute(state.routePath);
           state.stopHome = home
             ? watchHome(doc, this.roles, (name, duration) =>

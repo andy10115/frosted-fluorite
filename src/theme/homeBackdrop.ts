@@ -16,7 +16,10 @@ function imageSource(image: HTMLImageElement): string {
 function gameFor(card: Element): number | undefined {
   const id = card.getAttribute("data-appid");
   if (id && /^\d{1,10}$/.test(id)) return Number(id);
-  for (const node of [card, ...Array.from(card.querySelectorAll("img,a[href],[style*='url(']")).slice(0, 8)]) {
+  for (const node of [
+    card,
+    ...Array.from(card.querySelectorAll("img,a[href],[style*='url(']")).slice(0, 8),
+  ]) {
     for (const value of [
       node.tagName === "IMG" ? imageSource(node as HTMLImageElement) : null,
       node.getAttribute("src"),
@@ -76,7 +79,9 @@ export class HomeBackdrop {
       (card: Element) => card.matches(".gpfocus") || !!card.querySelector(".gpfocus"),
       (card: Element) => card.matches(".gpfocuswithin") || !!card.querySelector(".gpfocuswithin"),
       (card: Element) => card.contains(this.doc.activeElement),
-    ].map((matches) => cards.findIndex(matches)).find((index) => index >= 0);
+    ]
+      .map((matches) => cards.findIndex(matches))
+      .find((index) => index >= 0);
     return index === undefined ? undefined : { index, game: gameFor(cards[index]!) };
   }
 
@@ -162,10 +167,11 @@ export class HomeBackdrop {
       this.observedRoot = root;
     }
     const selection = this.selection(root);
-    if (selection && (
-      selection.index !== this.departure.selection.index ||
-      (selection.game !== undefined && selection.game !== this.departure.selection.game)
-    )) {
+    if (
+      selection &&
+      (selection.index !== this.departure.selection.index ||
+        (selection.game !== undefined && selection.game !== this.departure.selection.game))
+    ) {
       // Do not hold the old game if Steam or the player selects another.
       this.finish();
       return;
@@ -177,7 +183,12 @@ export class HomeBackdrop {
     }
     if (!active) return;
     const source = active.src || imageSource(active);
-    if (source === this.departure.source && imageSource(active) === source && active.complete && active.naturalWidth) {
+    if (
+      source === this.departure.source &&
+      imageSource(active) === source &&
+      active.complete &&
+      active.naturalWidth
+    ) {
       if (selection) this.restored = true;
       // Any wrong outgoing layer stays patched through Steam's own crossfade.
       if (this.restored && !this.held.size) this.finish();
