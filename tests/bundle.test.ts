@@ -598,7 +598,7 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
     assert.equal(afterIdle.phases.paletteSync.calls, idle.phases.paletteSync.calls);
 
     // A missed popup event still triggers a full refresh on the old cadence.
-    const keyboard = new JSDOM('<title>SP Keyboard_uid2</title>', {
+    const keyboard = new JSDOM("<title>SP Keyboard_uid2</title>", {
       url: "https://steamloopback.host/",
     });
     const popupManager = steamWindow.g_PopupManager as { m_mapPopups: Map<string, unknown> };
