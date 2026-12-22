@@ -131,6 +131,7 @@ export function nativeCss(
     card = select("nativeCard");
   if (settings.home && select("homeRoot")) {
     const root = `${SCOPE} ${home}`;
+    css += `${root} img[data-ff-home-return-art]{content:var(--ff-home-return-art)!important;}`;
     const scroll = select("homeScroll"),
       host = select("homeRecentHost"),
       recent = select("recent");

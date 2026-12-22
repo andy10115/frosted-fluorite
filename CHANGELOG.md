@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.22-rc.1 — Home backdrop continuity
+
+- During a native Home return from a non-first game, paint the previously visible hero source in the temporary first-game image while Steam restores focus. The image element, native transitions, carousel, input, layout and masks remain native. The override ends on a different selection, navigation, native image replacement or a two-second fail-open deadline.
+- The guard is active only in Normal mode with Home enabled, and performs no idle polling. Preserve the performance changes and stable HLTB layout from the earlier candidates.
+
 ## 0.5.22-diagnostic.3 — Home script attribution
 
 - Attribute long animation frames to bounded anonymous script categories, invoker types, execution and pause durations. Record expensive Home, detail and Power watcher callbacks during explicit captures. No raw script URLs or names are saved.

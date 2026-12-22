@@ -36,6 +36,7 @@ import { diagnosticCss, LifecycleTrace, type DiagnosticMode } from "./diagnostic
 
 import { TrailerCapture } from "./trailerDiagnostic";
 import { HomeTransitionCapture } from "./homeTransitionDiagnostic";
+import { HomeBackdrop } from "./homeBackdrop";
 
 const ROOT_ATTRIBUTE = "data-frosted-fluorite";
 const TOAST_ATTRIBUTE = "data-ff-toast-host";
@@ -65,6 +66,8 @@ const round = (value: number) => Math.round(value * 100) / 100;
 
 interface ManagedDocument {
   routeObserver?: MainRouteObserver;
+  routePath?: unknown;
+  homeBackdrop?: HomeBackdrop;
   sheets: CSSStyleSheet[];
   observedHead?: HTMLHeadElement;
   headObserver?: MutationObserver;
@@ -515,6 +518,8 @@ export class ThemeEngine {
             this.trace.observe(doc);
             state.routeObserver = new MainRouteObserver((path, changed) => {
               this.trace.route(path);
+              state.routePath = path;
+              state.homeBackdrop?.onRoute(path);
               if (changed) this.scheduleRefresh();
             });
           }
@@ -566,14 +571,22 @@ export class ThemeEngine {
         const home = !staticCss && kind === "main" && settings.home;
         const homeKey = JSON.stringify([
           home,
+          this.diagnosticMode === "normal",
           this.roles.homeRoot,
           this.roles.homeScroll,
           this.roles.homeRecentHost,
           this.roles.homeFeed,
           this.roles.recent,
+          this.roles.nativeCarousel,
+          this.roles.nativeCard,
+          this.roles.homeHero,
         ]);
         if (state.homeKey !== homeKey) {
           state.stopHome?.();
+          state.homeBackdrop?.dispose();
+          state.homeBackdrop =
+            home && this.diagnosticMode === "normal" ? new HomeBackdrop(doc, this.roles) : undefined;
+          state.homeBackdrop?.onRoute(state.routePath);
           state.stopHome = home
             ? watchHome(doc, this.roles, (name, duration) =>
                 this.homeTransition.work(name, duration),
@@ -816,6 +829,7 @@ export class ThemeEngine {
       () => state.headObserver?.disconnect(),
       () => this.stopToasts(state),
       () => state.branding.dispose(),
+      () => state.homeBackdrop?.dispose(),
       () => state.stopHome?.(),
       () => state.stopPower?.(),
       () => state.detailRoute?.dispose(),
@@ -852,7 +866,7 @@ export class ThemeEngine {
       roles[key] = { mapped: resolved.length, legacy: fallback.length, present };
     }
     return {
-      version: "0.5.22-diagnostic.3",
+      version: "0.5.22-rc.1",
       capturedAt: new Date().toISOString(),
       stamp: steamStamp(),
       documents: this.documents.size,
