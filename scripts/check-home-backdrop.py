@@ -115,7 +115,7 @@ with sync_playwright() as playwright:
     assert page.locator(".current").evaluate("el=>getComputedStyle(el).transitionProperty") == "none"
     assert page.locator(".layer").evaluate("el=>getComputedStyle(el).animationDuration") == "0s"
     assert page.locator(".layer").evaluate("el=>getComputedStyle(el).opacity") == "1"
-    assert page.locator(".layer").evaluate("el=>getComputedStyle(el).transform") == "none"
+    assert page.locator(".layer").evaluate("el=>new DOMMatrixReadOnly(getComputedStyle(el).transform === 'none' ? undefined : getComputedStyle(el).transform).isIdentity"), page.locator(".layer").evaluate("el=>getComputedStyle(el).transform")
     assert not ImageChops.difference(art(), expected).getbbox(), "Artwork crop must match settled native art"
     assert page.locator(".previous").get_attribute("data-ff-home-return-art") == ""
     page.locator(".previous").evaluate("el=>el.remove()")

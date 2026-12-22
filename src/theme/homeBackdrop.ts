@@ -161,8 +161,7 @@ export class HomeBackdrop {
   }
 
   private clearHandoff(): void {
-    if (this.handoffTimeout !== undefined)
-      this.doc.defaultView?.clearTimeout(this.handoffTimeout);
+    if (this.handoffTimeout !== undefined) this.doc.defaultView?.clearTimeout(this.handoffTimeout);
     this.handoffTimeout = undefined;
     this.handoff = undefined;
     this.handoffReady = false;
@@ -244,8 +243,7 @@ export class HomeBackdrop {
       // not an outgoing layer, even if it was temporarily held.
       if (this.held.has(active)) this.release(active);
       if (this.patched) this.settle(active, images, root);
-      if (this.restored && !this.held.size && (!this.handoff || this.handoffReady))
-        this.finish();
+      if (this.restored && !this.held.size && (!this.handoff || this.handoffReady)) this.finish();
       return;
     }
     if (this.handoff && this.restored) {

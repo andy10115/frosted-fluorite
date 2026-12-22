@@ -249,7 +249,12 @@ export function watchDetails(
       const viewportHeight = win.innerHeight;
       const scale = Math.min(
         1.5,
-        Math.max(0.75, Number(hltbRow?.style.getPropertyValue("--hltb-text-scale")) || (pendingMode ? hltbClearance?.scale : 1) || 1),
+        Math.max(
+          0.75,
+          Number(hltbRow?.style.getPropertyValue("--hltb-text-scale")) ||
+            (pendingMode ? hltbClearance?.scale : 1) ||
+            1,
+        ),
       );
       let hltbHeight = 0;
       if (flow === 0 && (defaultMode || (pendingMode && hltbDefaultKnown))) {
@@ -311,7 +316,8 @@ export function watchDetails(
       ) {
         if (sibling.id === "hltb-for-deck") hltb = sibling as HTMLElement;
       }
-      const hltbRow = hltb?.querySelector<HTMLElement>(":scope > :is(.hltb-info,.hltb-info-absolute)") ?? null;
+      const hltbRow =
+        hltb?.querySelector<HTMLElement>(":scope > :is(.hltb-info,.hltb-info-absolute)") ?? null;
       next.push({ inner, header, overview, art, root, dock, cloud, hltb, hltbRow });
     }
     for (const page of pages) if (!next.some((n) => n.inner === page.inner)) clearPage(page);
@@ -345,8 +351,16 @@ export function watchDetails(
     pages = next;
     hltbModeObserver.disconnect();
     for (const page of pages) {
-      if (page.hltb) hltbModeObserver.observe(page.hltb, { attributes: true, attributeFilter: ["style", "hidden"] });
-      if (page.hltbRow) hltbModeObserver.observe(page.hltbRow, { attributes: true, attributeFilter: ["class", "style"] });
+      if (page.hltb)
+        hltbModeObserver.observe(page.hltb, {
+          attributes: true,
+          attributeFilter: ["style", "hidden"],
+        });
+      if (page.hltbRow)
+        hltbModeObserver.observe(page.hltbRow, {
+          attributes: true,
+          attributeFilter: ["class", "style"],
+        });
     }
     if (oldRoots.length !== roots.length || roots.some((r, i) => r !== oldRoots[i])) onRoots(roots);
     measure();
