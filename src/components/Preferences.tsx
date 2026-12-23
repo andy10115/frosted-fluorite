@@ -488,7 +488,7 @@ export function Preferences() {
         />
         <PanelSectionRow>
           <div ref={panel}>
-            <small>{status} · 0.5.23</small>
+            <small>{status} · 0.5.24</small>
           </div>
         </PanelSectionRow>
         <SectionLink onClick={() => setPage("home")}>Home and carousel</SectionLink>

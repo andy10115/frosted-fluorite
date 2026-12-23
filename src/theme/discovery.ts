@@ -396,8 +396,8 @@ export const ROLES = {
   dialog: {
     exports: ["gamepadDialogClasses"],
     anchors: ["GamepadDialogContent", "FieldLabel"],
-    keys: ["GamepadDialogContent", "ModalPosition"],
-    legacy: ["gamepaddialog_GamepadDialogContent", "gamepaddialog_ModalPosition"],
+    keys: ["GamepadDialogContent"],
+    legacy: ["gamepaddialog_GamepadDialogContent"],
     semantic: ["[role=dialog][aria-modal=true]"],
   },
   field: {

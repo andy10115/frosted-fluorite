@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.24 — 2026-12-23 (Modal transition fix)
+
+- Keep Steam’s full-screen modal layout wrappers separate from actual glass panels throughout the confirmation-to-countdown transition, including before activation and during dismissal. Preserve native transitions, active backdrop frost, and the existing dialog material.
+- Add regression coverage for live class discovery, legacy and verified selectors, and overlapping outgoing/incoming modals. No new observers, timers, or settings.
+
 ## 0.5.23 — 2026-12-23 (Steam compatibility)
 
 - Restore the verified Home, menu, launch, and other flattened Steam selectors on changelist 11362878. The previously supported 11347972 remains supported; unknown builds still use dynamic discovery and safe legacy selectors.

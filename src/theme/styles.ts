@@ -230,10 +230,26 @@ export function nativeCss(
     if (select("qam")) css += scoped(selectors, ["qamTab"], accent, SCOPE + " " + select("qam"));
   }
   if (settings.menus) {
-    add(["steamMenu", "context", "dialog", "power"], panelGlass(frost));
+    // ModalPosition is a viewport-sized layout wrapper, not a dialog card.
+    // Steam can mount the incoming wrapper before marking it active and
+    // retain the outgoing wrapper while animating. Never paint these hosts,
+    // even if Steam exposes them through the semantic dialog fallback.
+    const modalHosts = [".FullModalOverlay", ".ModalOverlayContent", select("powerModalPosition")]
+      .filter(Boolean)
+      .join(",");
+    const panels = (["steamMenu", "context", "dialog", "power"] as const)
+      .map((role) => roleSelector(selectors, role))
+      .filter(Boolean)
+      .join(",");
+    // Zero-specificity exclusion preserves the existing native panel cascade.
+    const notModalHost = `:not(:where(${modalHosts}))`;
+    if (panels) css += `${SCOPE} :is(${panels})${notModalHost} { ${panelGlass(frost)} }\n`;
     add(["menuItem", "contextItem"], "border-radius: calc(var(--ff-radius) * .65) !important;");
     add(["friend", "browserShell"], panelGlass(frost));
-    add(["overlay"], "background-color: rgba(var(--ff-glass-rgb),.26) !important;");
+    const overlay = select("overlay");
+    // The dedicated modal backdrop rules own the native modal host/scrim.
+    if (overlay)
+      css += `${SCOPE} ${overlay}${notModalHost} { background-color: rgba(var(--ff-glass-rgb),.26) !important; }\n`;
   }
   if (settings.settings) {
     add(

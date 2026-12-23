@@ -266,6 +266,66 @@ test("shared backdrop follows the active native modal, not the previous Power in
   assert.equal(modalBackdropCss(normalizeSettings({ menus: false }), roles), "");
 });
 
+test("dialog glass never paints full-screen modal wrappers during a handoff", () => {
+  for (const [stamp, position, content] of [
+    [VERIFIED_STAMP, "_4UYxIKgcQq4-", "lEqqqt0n--k-"],
+    ["future", "changed-position", "changed-dialog"],
+    ["future", "gamepaddialog_ModalPosition", "gamepaddialog_GamepadDialogContent"],
+  ]) {
+    const mapped = resolveRoles(
+      position.startsWith("gamepaddialog_")
+        ? {}
+        : { gamepadDialogClasses: { GamepadDialogContent: content, ModalPosition: position } },
+      stamp,
+    );
+    for (const frost of ["native-surfaces", "full"] as const) {
+      const css = nativeCss(settings, mapped, "", frost);
+      const glassRules = [...css.matchAll(/([^{}]+)\{([^{}]+)\}/g)]
+        .filter(([, , body]) => body!.includes("background: var(--ff-glass) !important"))
+        .map(([, selector]) => selector!.trim());
+      const tintRules = [...css.matchAll(/([^{}]+)\{([^{}]+)\}/g)]
+        .filter(([, , body]) => body!.includes("background-color: rgba(var(--ff-glass-rgb),.26)"))
+        .map(([, selector]) => selector!.trim());
+      const doc = new JSDOM(`<html data-frosted-fluorite><body class="BasicUI">
+        <div id="overlay" class="FullModalOverlay GamepadMode gamepadui_GamepadDialogOverlay" role="dialog" aria-modal="true">
+          <div class="ModalOverlayBackground ModalOverlayContent"></div>
+          <div id="outgoing" class="ModalOverlayContent active" role="dialog" aria-modal="true">
+            <div id="old-position" class="${position} gamepadui_GamepadDialogOverlay">
+              <div id="old-card" class="${content} DialogContent GenericConfirmDialog">Switch to Desktop?</div>
+            </div>
+          </div>
+          <div id="incoming" class="ModalOverlayContent inactive ${position}" role="dialog" aria-modal="true">
+            <div id="new-position" class="${position}" role="dialog" aria-modal="true">
+              <div id="new-card" class="${content} DialogContent GenericConfirmDialog">Switching to Desktop...</div>
+            </div>
+          </div>
+        </div>
+        <div id="ordinary" role="dialog" aria-modal="true">Ordinary dialog</div>
+        <div id="standalone-overlay" class="gamepadui_GamepadDialogOverlay"></div>
+      </body></html>`).window.document;
+      const painted = (id: string) =>
+        glassRules.some((selector) => doc.getElementById(id)!.matches(selector));
+      const tinted = (id: string) =>
+        tintRules.some((selector) => doc.getElementById(id)!.matches(selector));
+      assert.equal(tinted("overlay"), false);
+      assert.equal(tinted("old-position"), false);
+      assert.equal(tinted("standalone-overlay"), true);
+      for (const [outgoing, incoming] of [
+        ["active", "inactive"],
+        ["inactive", "inactive"],
+        ["inactive", "active"],
+      ]) {
+        doc.getElementById("outgoing")!.className = `ModalOverlayContent ${outgoing}`;
+        doc.getElementById("incoming")!.className = `ModalOverlayContent ${incoming} ${position}`;
+        for (const id of ["overlay", "outgoing", "incoming", "old-position", "new-position"])
+          assert.equal(painted(id), false, `${stamp} ${frost} ${outgoing}/${incoming}: ${id}`);
+        for (const id of ["old-card", "new-card", "ordinary"])
+          assert.equal(painted(id), true, `${stamp} ${frost}: ${id}`);
+      }
+    }
+  }
+});
+
 test("native game context menus use one glass panel per submenu and preserve Power and settings", () => {
   const css = gameContextMenuCss(settings, roles);
   const rules = [...css.matchAll(/([^{}]+)\{([^{}]+)\}/g)].map(([, selector, body]) => ({
