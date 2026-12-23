@@ -343,6 +343,26 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
       navigate(route);
       assert.equal(branded(), true, route);
     }
+    const artHandoff = () =>
+      dom.window.document.documentElement.getAttribute("data-ff-art-route-handoff");
+    assert.equal(artHandoff(), "home");
+    navigate("/library/app/111");
+    assert.equal(artHandoff(), "game-detail");
+    navigate("/library/home");
+    assert.equal(artHandoff(), "home");
+    navigate("/search");
+    assert.equal(artHandoff(), null);
+    navigate("/library/home");
+    assert.equal(artHandoff(), null);
+    assert.equal(
+      qam.window.document.documentElement.hasAttribute("data-ff-art-route-handoff"),
+      false,
+    );
+    assert.equal(
+      menu.window.document.documentElement.hasAttribute("data-ff-art-route-handoff"),
+      false,
+    );
+    assert.equal(routeListeners.size, 3);
     const nativeRule = dom.window.document.styleSheets[0]!.cssRules[0] as CSSStyleRule;
     assert.doesNotMatch(
       nativeRule.style.getPropertyValue("background-color"),
@@ -523,6 +543,7 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
     assert.equal(menu.window.document.getElementById("frosted-fluorite-styles"), null);
     assert.equal(BrowserView.prototype.GetRenderElement, browserViewOriginal);
     assert.equal(branded(), false);
+    assert.equal(artHandoff(), null);
     assert.equal(routeListeners.size, 0);
     navigate("/library/home");
     assert.equal(branded(), false);
@@ -557,7 +578,7 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
       reset("Save compatibility report").click();
       await Promise.resolve();
     });
-    assert.equal(diagnostics.version, "0.5.24");
+    assert.equal(diagnostics.version, "0.5.25");
     assert.ok(diagnostics.targets.every((target: any) => target.domElements > 0));
     assert.ok(diagnostics.targets.every((target: any) => target.themeCssChars > 0));
     assert.equal(diagnostics.documents, 2); // Menu has not reopened since reset.

@@ -1,6 +1,7 @@
 import { roleSelector, type RoleSelectors } from "./discovery";
 import { routeCategory } from "./diagnostics";
 import { assetId } from "./trailerDiagnostic";
+import { SHARED_HERO, SHARED_HERO_SOURCE } from "./artRoute";
 
 const marker = "data-ff-home-return-art";
 const property = "--ff-home-return-art";
@@ -50,6 +51,10 @@ export class HomeBackdrop {
   private readonly carousel: string;
   private readonly card: string;
   private readonly hero: string;
+  private readonly heroImage: string;
+  private readonly outgoing: string;
+  private readonly preload: string;
+  private readonly shared: boolean;
   private route: unknown;
   private departure?: Departure;
   private returning = false;
@@ -72,6 +77,15 @@ export class HomeBackdrop {
     this.carousel = roleSelector(roles, "nativeCarousel");
     this.card = roleSelector(roles, "nativeCard");
     this.hero = roleSelector(roles, "homeHero");
+    this.heroImage = roleSelector(roles, "homeHeroImage");
+    this.outgoing = roleSelector(roles, "homeHeroOutgoing");
+    this.preload = roleSelector(roles, "homeHeroPreload");
+    this.shared = !!(
+      this.heroImage &&
+      this.outgoing &&
+      this.preload &&
+      roleSelector(roles, "detailHeroImage")
+    );
   }
 
   private root(): Element | undefined {
@@ -101,15 +115,42 @@ export class HomeBackdrop {
     // A single verified native background; do not interfere with other
     // plugins' separate artwork, a changed Steam tree, or the game cards.
     if (heroes.length !== 1) return [];
-    return [...heroes[0]!.querySelectorAll<HTMLImageElement>("img")];
+    const images = [...heroes[0]!.querySelectorAll<HTMLImageElement>("img")];
+    // Exclude native preloads and other plugins’ images on exact builds.
+    return this.heroImage
+      ? images.filter(
+          (image) =>
+            image.matches(this.heroImage) && !(this.preload && image.matches(this.preload)),
+        )
+      : images;
+  }
+
+  private active(images: HTMLImageElement[]): HTMLImageElement | undefined {
+    return images.find((image) => !(this.outgoing && image.matches(this.outgoing)));
+  }
+
+  private setShared(source?: string): void {
+    const root = this.doc.documentElement;
+    if (source && this.shared) {
+      root.style.setProperty(SHARED_HERO_SOURCE, `url(${JSON.stringify(source)})`);
+      root.setAttribute(SHARED_HERO, "");
+    } else {
+      root.removeAttribute(SHARED_HERO);
+      root.style.removeProperty(SHARED_HERO_SOURCE);
+    }
   }
 
   private capture(path: unknown): Departure | undefined {
     const root = this.root();
     if (!root || typeof path !== "string") return undefined;
     const selection = this.selection(root);
-    const image = this.images(root)[0];
-    if (!selection || selection.index === 0 || !image?.complete || !image.naturalWidth)
+    const image = this.active(this.images(root));
+    if (
+      !selection ||
+      (!this.shared && selection.index === 0) ||
+      !image?.complete ||
+      !image.naturalWidth
+    )
       return undefined;
     const source = imageSource(image);
     if (!source || !selection.game || assetId(path) !== selection.game) return undefined;
@@ -131,10 +172,12 @@ export class HomeBackdrop {
     this.stopReturn();
     if (from === "home" && to === "game-detail") {
       this.departure = this.capture(path);
+      this.setShared(this.departure?.source);
     } else if (to === "home" && from === "game-detail" && this.departure?.path === previous) {
       this.beginReturn();
     } else {
       this.departure = undefined;
+      this.setShared();
     }
   }
 
@@ -225,7 +268,7 @@ export class HomeBackdrop {
       return;
     }
     const images = this.images(root);
-    const active = images[0];
+    const active = this.active(images);
     for (const [image, original] of this.held) {
       if (!images.includes(image) || image.src !== original) this.release(image);
     }
@@ -283,6 +326,7 @@ export class HomeBackdrop {
   private finish(): void {
     this.stopReturn();
     this.departure = undefined;
+    this.setShared();
   }
 
   dispose(): void {

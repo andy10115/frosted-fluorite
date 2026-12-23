@@ -43,6 +43,14 @@ export const ROLES = {
     legacy: ["gamepadui_Header", "gamepadheader_Header", "header_Header"],
   },
   headerBrowser: { keys: ["BrowserAddressBar"], anchors: ["DashboardBar", "HeaderItem"] },
+  // Flattened classes in Steam's main Gamepad route transition component.
+  // No broadly named legacy keys: unknown clients must keep native navigation.
+  artRouteHost: { keys: [] },
+  artRouteWrapper: { keys: [] },
+  artRouteEnterStart: { keys: [] },
+  artRouteEnterEnd: { keys: [] },
+  artRouteExitStart: { keys: [] },
+  artRouteExitEnd: { keys: [] },
   footer: {
     exports: ["footerClasses"],
     anchors: ["BasicFooter", "FooterLegend"],
@@ -92,6 +100,10 @@ export const ROLES = {
       "gamepadhomerecentgames_RecentGamesBackgroundContainer",
     ],
   },
+  // Image animation/paint roles, verified exact build only.
+  homeHeroImage: { keys: [] },
+  homeHeroOutgoing: { keys: [] },
+  homeHeroPreload: { keys: [] },
   friends: {
     anchors: ["FriendsOnline", "FriendsPlaying"],
     keys: ["FriendsOnline", "FriendsOnlineContainer", "FriendsPlaying"],
@@ -135,6 +147,8 @@ export const ROLES = {
     keys: ["HeaderBackgroundImage"],
   },
   detailArtImage: { exports: ["appDetailsHeaderClasses"], keys: ["ImgContainer"] },
+  detailHeroImage: { keys: [] },
+  detailHeroReflection: { keys: [] },
   detailTitle: {
     exports: ["appDetailsHeaderClasses"],
     keys: ["TitleImageContainer", "TitleSection"],

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.25 — 2026-12-23 (Seamless artwork transitions)
+
+- Keep the native Home and game-details route surfaces at their final viewport size during the handoff, preserving Steam’s transition-completion lifecycle.
+- Remove the native Home hero zoom and opacity fade without changing carousel/card focus, masks or animation completion.
+- Reuse the loaded selected Home hero on a matching game-details route, fill the brief empty header or Home hero while the native image mounts, and paint the same viewport crop inside the existing clean detail artwork region. Leave the action dock, HLTB, logos, launch screen and TrailerHero video layout intact. Unknown or unmatched routes retain native artwork.
+- Clear cached artwork on return completion, navigation or disable. Preserve Bazzite branding and the existing modal transition fix, with no new observer or timer.
+
 ## 0.5.24 — 2026-12-23 (Modal transition fix)
 
 - Keep Steam’s full-screen modal layout wrappers separate from actual glass panels throughout the confirmation-to-countdown transition, including before activation and during dismissal. Preserve native transitions, active backdrop frost, and the existing dialog material.

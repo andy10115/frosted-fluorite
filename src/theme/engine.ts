@@ -37,6 +37,7 @@ import { diagnosticCss, LifecycleTrace, type DiagnosticMode } from "./diagnostic
 import { TrailerCapture } from "./trailerDiagnostic";
 import { HomeTransitionCapture } from "./homeTransitionDiagnostic";
 import { HomeBackdrop } from "./homeBackdrop";
+import { ART_ROUTE_HANDOFF, markArtworkHandoff } from "./artRoute";
 
 const ROOT_ATTRIBUTE = "data-frosted-fluorite";
 const TOAST_ATTRIBUTE = "data-ff-toast-host";
@@ -518,6 +519,8 @@ export class ThemeEngine {
             this.trace.observe(doc);
             state.routeObserver = new MainRouteObserver((path, changed) => {
               this.trace.route(path);
+              if (this.diagnosticMode === "normal")
+                markArtworkHandoff(doc, changed ? state.routePath : undefined, path);
               state.routePath = path;
               state.homeBackdrop?.onRoute(path);
               if (changed) this.scheduleRefresh();
@@ -527,7 +530,10 @@ export class ThemeEngine {
         } else if (state.routeObserver) {
           state.routeObserver.dispose();
           state.routeObserver = undefined;
+          state.routePath = undefined;
         }
+        if (staticCss || kind !== "main" || this.diagnosticMode !== "normal")
+          doc.documentElement.removeAttribute(ART_ROUTE_HANDOFF);
         state.kind = kind;
         state.branding.sync(doc, !staticCss && kind === "main" && settings.branding);
         const power =
@@ -580,6 +586,10 @@ export class ThemeEngine {
           this.roles.nativeCarousel,
           this.roles.nativeCard,
           this.roles.homeHero,
+          this.roles.homeHeroImage,
+          this.roles.homeHeroOutgoing,
+          this.roles.homeHeroPreload,
+          this.roles.detailHeroImage,
         ]);
         if (state.homeKey !== homeKey) {
           state.stopHome?.();
@@ -843,6 +853,7 @@ export class ThemeEngine {
       },
       () => state.style.remove(),
       () => doc.documentElement.removeAttribute(ROOT_ATTRIBUTE),
+      () => doc.documentElement.removeAttribute(ART_ROUTE_HANDOFF),
       () => doc.documentElement.removeAttribute("data-ff-window"),
     ]) {
       try {
@@ -868,7 +879,7 @@ export class ThemeEngine {
       roles[key] = { mapped: resolved.length, legacy: fallback.length, present };
     }
     return {
-      version: "0.5.24",
+      version: "0.5.25",
       capturedAt: new Date().toISOString(),
       stamp: steamStamp(),
       documents: this.documents.size,

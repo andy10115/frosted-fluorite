@@ -1,5 +1,6 @@
 import { accentColor, type Settings } from "../settings";
 import { roleSelector, type Role, type RoleSelectors } from "./discovery";
+import { artRouteCss, sharedHeroCss } from "./artRoute";
 import {
   accent,
   buttonCss,
@@ -202,6 +203,8 @@ export function nativeCss(
   const selected = select("selectedTab");
   if (settings.home && home && feed && selected)
     css += `${SCOPE} ${home} ${feed} ${selected}{background:transparent!important;color:var(--ff-accent)!important;box-shadow:none!important;}`;
+  css += artRouteCss(settings, selectors);
+  css += sharedHeroCss(settings, selectors);
   css += detailAndLaunchCss(settings, selectors, frost);
   css += buttonCss(settings, selectors);
   css += sideMenuCss(settings, selectors, frost);

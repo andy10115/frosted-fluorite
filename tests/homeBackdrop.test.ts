@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
 import { resolveRoles } from "../src/theme/discovery";
+import { SHARED_HERO, SHARED_HERO_SOURCE } from "../src/theme/artRoute";
 import { HomeBackdrop } from "../src/theme/homeBackdrop";
 
 const first = "https://fixture.invalid/steam/apps/111/library_hero.jpg";
@@ -15,7 +16,7 @@ function fixture() {
   const doc = dom.window.document;
   const main = doc.querySelector("main")!;
   const markup = (returning: boolean) => `<div class="TDMpZDgcBTU- BigArtMode" data-ff-native-home>
-    <div class="Ii-H-52Dzjw-"><img id="active" src="${returning ? first : selected}"><img id="preload" src="${returning ? selected : first}"></div>
+    <div class="Ii-H-52Dzjw-"><img id="active" class="_--wf8MurgEk-" src="${returning ? first : selected}"><img id="preload" class="_--wf8MurgEk-" src="${returning ? selected : first}"></div>
     <div class="eOVDqb2TKgI-"><div class="fM-KufRuWbQ-" data-appid="111"></div>
       <div class="fM-KufRuWbQ-${returning ? "" : " gpfocus"}" data-appid="222"></div>
       <div class="fM-KufRuWbQ-" data-appid="333"></div>
@@ -23,7 +24,10 @@ function fixture() {
   const mount = (returning: boolean) => {
     main.innerHTML = markup(returning);
     for (const img of main.querySelectorAll("img")) {
-      Object.defineProperties(img, { complete: { value: true }, naturalWidth: { value: 1920 } });
+      Object.defineProperties(img, {
+        complete: { value: true, configurable: true },
+        naturalWidth: { value: 1920 },
+      });
     }
   };
   mount(false);
@@ -97,15 +101,20 @@ test("selection change, route change and disposal release the temporary override
   }
 });
 
-test("entering the first game or leaving to an unrelated route does not hold any artwork", async () => {
+test("entering the first game shares only its positively identified loaded artwork", async () => {
   const { doc, main, guard, back, close } = fixture();
   try {
     doc.querySelector(".gpfocus")!.classList.remove("gpfocus");
     doc.querySelector('[data-appid="111"]')!.classList.add("gpfocus");
+    doc.querySelector<HTMLImageElement>("#active")!.src = first;
     guard.onRoute("/library/app/111");
+    assert.equal(doc.documentElement.style.getPropertyValue(SHARED_HERO_SOURCE), `url("${first}")`);
+    assert.ok(doc.documentElement.hasAttribute(SHARED_HERO));
     main.innerHTML = "";
     await back();
     assert.equal(doc.querySelector(`[${marker}]`), null);
+    guard.onRoute("/settings");
+    assert.equal(doc.documentElement.hasAttribute(SHARED_HERO), false);
   } finally {
     close();
   }
@@ -155,5 +164,39 @@ test("when Steam reuses the held image, the loaded correct art never hides itsel
     assert.ok(image.hasAttribute(still));
   } finally {
     close();
+  }
+});
+
+test("shared art is scoped to the selected game and cleared on departure to another game", () => {
+  const { doc, guard, depart, close } = fixture();
+  try {
+    depart();
+    assert.ok(doc.documentElement.hasAttribute(SHARED_HERO));
+    assert.equal(
+      doc.documentElement.style.getPropertyValue(SHARED_HERO_SOURCE),
+      `url("${selected}")`,
+    );
+    guard.onRoute("/library/app/333");
+    assert.ok(!doc.documentElement.hasAttribute(SHARED_HERO));
+    assert.equal(doc.documentElement.style.getPropertyValue(SHARED_HERO_SOURCE), "");
+  } finally {
+    close();
+  }
+});
+
+test("a mismatched, unloaded, outgoing or preload-only hero is not carried to details", () => {
+  for (const kind of ["mismatched", "unloaded", "outgoing", "preload"]) {
+    const { doc, guard, close } = fixture();
+    try {
+      const active = doc.querySelector<HTMLImageElement>("#active")!;
+      if (kind === "mismatched") active.src = first;
+      if (kind === "unloaded") Object.defineProperty(active, "complete", { value: false });
+      if (kind === "outgoing") active.classList.add("NXfsmc--N-U-");
+      if (kind === "preload") active.classList.add("MPzbSlU5BHs-");
+      guard.onRoute("/library/app/222");
+      assert.ok(!doc.documentElement.hasAttribute(SHARED_HERO), kind);
+    } finally {
+      close();
+    }
   }
 });

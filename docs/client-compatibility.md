@@ -51,6 +51,32 @@ The automated compatibility regression exercises both changelists, rejects a
 different changelist, and runs the compiled plugin fixture on 11362878. Live
 Steam validation is still required.
 
+## Artwork route transition
+
+For the Home/game-details handoff, the December 22 extraction identifies the
+main route container and native enter/exit phases in `ui.js` at lines 336463–336500.
+The route CSS specifies 95% scale and zero opacity on exit, exposing the
+palette-tinted background. The shared transition listener (also visible in
+`dialogs.js`) releases exiting nodes after their property transitions finish or
+cancel. Keep a small, real exit opacity delta rather than disabling that
+transition. Limit the override to recognized Home/details navigation, using
+the existing main-route observer and verified classes. The Home carousel's
+own image animation and the per-screen artwork geometry are separate.
+
+The pre-RC.2 recording shows the correct Home art briefly darkening at about
+2.55 seconds. The verified native image class animates opacity 0 to 1
+and scale 1.03 to 1; its exiting states fade and scale/translate the old
+image. Override only those paint properties (not animation names or
+completion events). Give the native primary details still image the same
+viewport-sized canvas, clipping to its existing independent art height.
+Carry the already-loaded Home source only on a matching app route; retain
+the native source otherwise. At 1.40 seconds the dock was visible before
+the native image and header were ready. The reserved header paints the
+carried still as a temporary CSS-only fallback until the native image mounts. No new runtime watcher is required. Reflection
+images, launch, logos, TrailerHero's media and native dock layout are
+intentionally excluded. The exact image tokens are present in the verified
+client CSS. The maintainer approved the RC.2 behavior on Steam. Other device and client configurations still require visual validation.
+
 ## Exact client source
 
 The public [SteamTracking extraction](https://github.com/SteamTracking/SteamTracking/tree/2c67e52d882b5795aa2bd54b05a9cd7a99a1680f/ClientExtracted/steamui)
