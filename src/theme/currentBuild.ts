@@ -1,10 +1,16 @@
 /**
- * Verified fallback for Valve changelist 11347972 (2026-12-16).
+ * Verified fallback for Valve changelists 11347972 (2026-12-16) and
+ * 11362878 (2026-12-22). Both share the identical extracted CSS tree.
  * These are selector tokens, not copied Steam component source. See
  * docs/client-compatibility.md for provenance and the verification command.
  * Never use these on an unknown build.
  */
-export const VERIFIED_STAMP = "11347972";
+export const VERIFIED_STAMPS = ["11347972", "11362878"] as const;
+export const VERIFIED_STAMP = VERIFIED_STAMPS[1];
+
+export function isVerifiedStamp(stamp: string): boolean {
+  return VERIFIED_STAMPS.some((verified) => verified === stamp);
+}
 export const verifiedClasses: Record<string, readonly string[]> = {
   root: ["_8QvqF6UdRHA-"],
   content: ["hb8I9nrUVgQ-"],

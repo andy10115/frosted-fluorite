@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.23 — 2026-12-23 (Steam compatibility)
+
+- Restore the verified Home, menu, launch, and other flattened Steam selectors on changelist 11362878. The previously supported 11347972 remains supported; unknown builds still use dynamic discovery and safe legacy selectors.
+- Re-enable the existing verified browser-view observer on the new build without adding new timers, observers, or performance work.
+
 ## 0.5.22 — 2026-12-22 (Performance and visual polish)
 
 - Refresh on route, browser-view, and stylesheet changes instead of rebuilding the theme continuously. Use a lightweight 2.5-second health check and a 30-second full safety net.

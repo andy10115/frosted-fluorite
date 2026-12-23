@@ -1,5 +1,5 @@
 import { findSP, Router, afterPatch, createVarMapping } from "@decky/ui";
-import { VERIFIED_STAMP } from "./currentBuild";
+import { isVerifiedStamp } from "./currentBuild";
 
 type RouteLocation = { pathname?: string };
 type RouteHistory = {
@@ -386,7 +386,7 @@ export function observeBrowserViews(
   onDocument: (doc: Document, kind: WindowKind) => void,
 ): (() => void) | undefined {
   if (
-    stamp !== VERIFIED_STAMP ||
+    !isVerifiedStamp(stamp) ||
     typeof createVarMapping !== "function" ||
     typeof afterPatch !== "function"
   )

@@ -36,6 +36,21 @@ It derives from Game Glance, so its behavior is not independent evidence of
 another implementation strategy. CSS Loader's class translation infrastructure
 cannot make an outdated individual theme's structural assumptions correct.
 
+## December 22, 2026 compatibility update
+
+Steam changelist 11362878 initially bypassed the exact-build selector map and
+browser-view observer, despite retaining the same native selectors. The
+[SteamTracking comparison](https://github.com/SteamTracking/SteamTracking/compare/2c67e52d882b5795aa2bd54b05a9cd7a99a1680f...45524c2117a09ec8073bfacfe829ff1e0bf41a63)
+confirms both extractions have the identical `ClientExtracted/steamui/css` tree
+SHA `01af3c17b6d66f2181c73a3d25a2cf0a76e54736`. The UI JavaScript diff changes
+dependency content hashes and build timestamp constants; no selector or
+component changes appear in the diff. Both changelists therefore share the
+same exact-build fallback. Other builds remain unverified.
+
+The automated compatibility regression exercises both changelists, rejects a
+different changelist, and runs the compiled plugin fixture on 11362878. Live
+Steam validation is still required.
+
 ## Exact client source
 
 The public [SteamTracking extraction](https://github.com/SteamTracking/SteamTracking/tree/2c67e52d882b5795aa2bd54b05a9cd7a99a1680f/ClientExtracted/steamui)

@@ -1,4 +1,4 @@
-import { VERIFIED_STAMP, verifiedClasses } from "./currentBuild";
+import { isVerifiedStamp, verifiedClasses } from "./currentBuild";
 
 /**
  * Semantic role registry. Decky resolves class names from the running Steam
@@ -745,6 +745,7 @@ export function resolveRoles(
     ...live,
   ].filter(isModule);
   const output = {} as RoleSelectors;
+  const verified = isVerifiedStamp(stamp);
   // A class string often appears in several semantic roles. Cache only its
   // tokenization for this resolution pass, never the live module property.
   const parsed = new Map<string, string[]>();
@@ -792,7 +793,7 @@ export function resolveRoles(
         ),
       ),
     ];
-    if (stamp === VERIFIED_STAMP) {
+    if (verified) {
       for (const token of verifiedClasses[role] ?? []) {
         const selector = cssClass(token);
         if (!resolved.includes(selector)) resolved.push(selector);
@@ -801,7 +802,7 @@ export function resolveRoles(
     // Legacy prefix selectors are unanchored [class*=] scans that Chromium must
     // test against every element on every restyle. On the exact verified build
     // the hashed tokens are authoritative, so keep them only where nothing resolved.
-    const useLegacy = !(stamp === VERIFIED_STAMP && resolved.length > 0);
+    const useLegacy = !(verified && resolved.length > 0);
     const fallback = [
       ...(useLegacy ? (raw.legacy ?? []).map(legacySelector) : []),
       ...(raw.semantic ?? []),

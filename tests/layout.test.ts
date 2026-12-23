@@ -307,7 +307,7 @@ test("Home watcher ignores unrelated DOM and focus churn, but discovers late and
   const settle = async () => {
     for (let i = 0; i < 4; i++) await Promise.resolve();
   };
-  const stop = watchHome(doc, resolveRoles({}, "11347972"));
+  const stop = watchHome(doc, resolveRoles({}, "11362878"));
   try {
     // A Home root may mount before its native sibling sections exist.
     const root = doc.createElement("div");

@@ -89,6 +89,36 @@ test("verified December build resolves flattened selectors without named modules
   assert.match(nativeCss(normalizeSettings({}), roles), /k6iWTEEifb0-/);
 });
 
+test("December 22 Steam update retains the verified selector map and exact-build safety", () => {
+  const doc = new JSDOM(`
+    <div class="TDMpZDgcBTU-">
+      <div class="DaA-L7ruhkI-">
+        <div class="Q6pMVWlnU08-">
+          <div class="l3JGrIrMK00-"><div class="Ii-H-52Dzjw-"></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="cTzdmBsj0u8-"></div><div class="TMbLxXO0hoY-"></div>
+  `).window.document;
+  const previous = resolveRoles({}, "11347972");
+  const current = resolveRoles({}, "11362878");
+  assert.deepEqual(current, previous);
+  for (const role of [
+    "homeRoot",
+    "homeScroll",
+    "homeRecentHost",
+    "homeHero",
+    "recent",
+    "steamNavColumn",
+    "launch",
+  ] as const) {
+    assert.equal(findRole(doc, current, role).length, 1, role);
+    assert.equal(findRole(doc, resolveRoles({}, "11362879"), role).length, 0, role);
+    assert.doesNotMatch(roleSelector(current, role), /\[class[~*]=/);
+  }
+  doc.defaultView!.close();
+});
+
 test("fresh Vite variable scan finds renamed semantic modules", async () => {
   const { scanClassModules } = await import("../src/theme/discovery");
   const module = { PlayButtonContainer: "new-1", PlayButton: "new-2" };

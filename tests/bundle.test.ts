@@ -88,7 +88,7 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
     for (const listener of routeListeners) listener(history.location);
     owner.m_locationPathname = pathname;
   };
-  steamWindow.CLSTAMP = "11347972";
+  steamWindow.CLSTAMP = "11362878";
   steamWindow.g_PopupManager = {
     m_mapPopups: new Map([["QuickAccess_uid1", { m_popup: qam.window }]]),
   };
@@ -557,7 +557,7 @@ test("compiled plugin initializes, renders Home, navigates, disables and unloads
       reset("Save compatibility report").click();
       await Promise.resolve();
     });
-    assert.equal(diagnostics.version, "0.5.22");
+    assert.equal(diagnostics.version, "0.5.23");
     assert.ok(diagnostics.targets.every((target: any) => target.domElements > 0));
     assert.ok(diagnostics.targets.every((target: any) => target.themeCssChars > 0));
     assert.equal(diagnostics.documents, 2); // Menu has not reopened since reset.

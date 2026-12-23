@@ -11,9 +11,10 @@ def main() -> None:
         raise SystemExit("Usage: python3 scripts/verify-client-map.py PATH_TO_STEAMUI")
     client = Path(sys.argv[1])
     registry = (ROOT / "src/theme/currentBuild.ts").read_text()
-    stamp = re.search(r'VERIFIED_STAMP = "(\d+)"', registry)
-    assert stamp is not None
-    assert (client / "changelist.txt").read_text().strip() == stamp[1]
+    stamps = re.search(r'VERIFIED_STAMPS = \[([^\]]+)\]', registry)
+    assert stamps is not None
+    stamp = (client / "changelist.txt").read_text().strip()
+    assert stamp in re.findall(r'"(\d+)"', stamps[1]), "Unverified client changelist"
     css = "\n".join(path.read_text() for path in (client / "css").rglob("*.css"))
     tokens = re.findall(r'"([A-Za-z0-9_-]{11,}-)"', registry)
     assert tokens, "No selector tokens found"
@@ -23,7 +24,7 @@ def main() -> None:
     ]
     if missing:
         raise SystemExit(f"Missing selectors: {', '.join(missing)}")
-    print(f"Steam changelist {stamp[1]}: verified {len(tokens)} selector tokens in extracted CSS")
+    print(f"Steam changelist {stamp}: verified {len(tokens)} selector tokens in extracted CSS")
 
 
 if __name__ == "__main__":

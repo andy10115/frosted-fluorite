@@ -441,7 +441,7 @@ export class HomeTransitionCapture {
     this.stop();
     const report = {
       diagnostic: "Home return and detail geometry",
-      version: "0.5.22",
+      version: "0.5.23",
       stamp: this.stamp,
       capturedAt: new Date().toISOString(),
       sampleCount: this.sampleCount,
